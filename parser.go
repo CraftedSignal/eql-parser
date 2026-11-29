@@ -991,9 +991,6 @@ func (p *parser) parsePrimary() Expr {
 		if p.peekType(1) == TokenLParen {
 			return p.parseCall()
 		}
-		if t.Tilde {
-			p.errorAt(t, "'~' is only valid on function names")
-		}
 		return p.parseField(false)
 
 	case TokenAny:
@@ -1056,6 +1053,9 @@ func (p *parser) parseCall() Expr {
 func (p *parser) parseField(optional bool) Expr {
 	f := &Field{Optional: optional}
 	first := p.next()
+	if first.Tilde {
+		p.errorAt(first, "'~' is only valid on function names")
+	}
 	if first.Type == TokenBacktickIdent {
 		f.Path = append(f.Path, PathSeg{Name: first.Value})
 	} else {
@@ -1073,6 +1073,9 @@ func (p *parser) parseField(optional bool) Expr {
 			}
 			p.next()
 			seg := p.next()
+			if seg.Tilde {
+				p.errorAt(seg, "'~' is only valid on function names")
+			}
 			name := seg.Text
 			if seg.Type == TokenBacktickIdent {
 				name = seg.Value
