@@ -16,25 +16,26 @@ var MaxParseTime = 5 * time.Second
 
 // Condition is one field predicate extracted from an EQL query.
 type Condition struct {
-	Field           string   `json:"field"`
-	Operator        string   `json:"operator"` // "==", "!=", "<", "<=", ">", ">=", ":", "like", "regex", "in", or a function name ("wildcard", "cidrmatch", ...)
-	Value           string   `json:"value"`
-	Negated         bool     `json:"negated"`
-	CaseInsensitive bool     `json:"case_insensitive,omitempty"` // : operator, ~ variants
-	LogicalOp       string   `json:"logical_op"`                 // "AND" or "OR" connecting to the previous condition
-	Alternatives    []string `json:"alternatives,omitempty"`     // all values for list operators and merged same-field ORs
-	EventCategory   string   `json:"event_category,omitempty"`   // category of the event filter this came from ("any" or "" for bare)
-	SequenceStep    int      `json:"sequence_step"`              // 0-based step index; 0 for non-sequence queries
-	FromUntil       bool     `json:"from_until,omitempty"`       // condition came from an until clause
-	FromMissing     bool     `json:"from_missing,omitempty"`     // condition came from a ![ missing-event clause
-	PipeStage       int      `json:"pipe_stage"`                 // 0 = main query, N = Nth pipe (1-based, filter pipes)
-	IsOptional      bool     `json:"is_optional,omitempty"`      // field carried the ? optional marker
-	Function        string   `json:"function,omitempty"`         // function wrapping the field, e.g. "length" in length(f) > 5
-	ValueIsField    bool     `json:"value_is_field,omitempty"`   // Value names another field (field-to-field comparison)
-	CoFields        []string `json:"co_fields,omitempty"`        // other fields in the same comparison (e.g. b in "a + b > 10")
-	Lineage         string   `json:"lineage,omitempty"`          // "child", "descendant", "event" for legacy lineage subqueries
-	RHS             *Operand `json:"rhs,omitempty"`              // typed normalized value side, when known
-	PredicateSyntax string   `json:"predicate_syntax,omitempty"` // complete canonical atomic predicate
+	EventCategoryAny bool     `json:"event_category_any,omitempty"` // true only for the unrestricted any keyword, never literal "any"
+	Field            string   `json:"field"`
+	Operator         string   `json:"operator"` // "==", "!=", "<", "<=", ">", ">=", ":", "like", "regex", "in", or a function name ("wildcard", "cidrmatch", ...)
+	Value            string   `json:"value"`
+	Negated          bool     `json:"negated"`
+	CaseInsensitive  bool     `json:"case_insensitive,omitempty"` // : operator, ~ variants
+	LogicalOp        string   `json:"logical_op"`                 // "AND" or "OR" connecting to the previous condition
+	Alternatives     []string `json:"alternatives,omitempty"`     // all values for list operators and merged same-field ORs
+	EventCategory    string   `json:"event_category,omitempty"`   // category of the event filter this came from ("any" or "" for bare)
+	SequenceStep     int      `json:"sequence_step"`              // 0-based step index; 0 for non-sequence queries
+	FromUntil        bool     `json:"from_until,omitempty"`       // condition came from an until clause
+	FromMissing      bool     `json:"from_missing,omitempty"`     // condition came from a ![ missing-event clause
+	PipeStage        int      `json:"pipe_stage"`                 // 0 = main query, N = Nth pipe (1-based, filter pipes)
+	IsOptional       bool     `json:"is_optional,omitempty"`      // field carried the ? optional marker
+	Function         string   `json:"function,omitempty"`         // function wrapping the field, e.g. "length" in length(f) > 5
+	ValueIsField     bool     `json:"value_is_field,omitempty"`   // Value names another field (field-to-field comparison)
+	CoFields         []string `json:"co_fields,omitempty"`        // other fields in the same comparison (e.g. b in "a + b > 10")
+	Lineage          string   `json:"lineage,omitempty"`          // "child", "descendant", "event" for legacy lineage subqueries
+	RHS              *Operand `json:"rhs,omitempty"`              // typed normalized value side, when known
+	PredicateSyntax  string   `json:"predicate_syntax,omitempty"` // complete canonical atomic predicate
 }
 
 // SequenceStepInfo describes a normalized term of a sequence/join/sample.
@@ -43,11 +44,12 @@ type Condition struct {
 // filter (`[category where ...]`), the EQL analog of a join subsearch — its
 // conditions are step-relative (SequenceStep 0) and independently inspectable.
 type SequenceStepInfo struct {
-	EventCategory string           `json:"event_category"`
-	ByFields      []string         `json:"by_fields,omitempty"`
-	ByKeys        []CorrelationKey `json:"by_keys,omitempty"`
-	Runs          int              `json:"runs,omitempty"`
-	Missing       bool             `json:"missing,omitempty"`
+	EventCategoryAny bool             `json:"event_category_any,omitempty"`
+	EventCategory    string           `json:"event_category"`
+	ByFields         []string         `json:"by_fields,omitempty"`
+	ByKeys           []CorrelationKey `json:"by_keys,omitempty"`
+	Runs             int              `json:"runs,omitempty"`
+	Missing          bool             `json:"missing,omitempty"`
 	// ConditionCount counts flat condition records emitted for this term before
 	// OR-alternative merging. It does not index final Subquery.Conditions.
 	ConditionCount int          `json:"condition_count"`
@@ -74,17 +76,19 @@ type PipeInfo struct {
 
 // ParseResult contains everything extracted from a query.
 type ParseResult struct {
-	Conditions      []Condition          `json:"conditions"`
-	Expression      *ConditionExpression `json:"expression,omitempty"`
-	EventCategories []string             `json:"event_categories,omitempty"` // unique categories in source order
-	Sequence        *SequenceInfo        `json:"sequence,omitempty"`         // set for sequence/join/sample queries
-	Pipes           []PipeInfo           `json:"pipes,omitempty"`
-	Commands        []string             `json:"commands,omitempty"`  // construct kind + pipe names, in order
-	Fields          []string             `json:"fields,omitempty"`    // every field referenced anywhere (source order, deduped)
-	JoinKeys        []string             `json:"join_keys,omitempty"` // every by-clause field (global + per-step)
-	Errors          []string             `json:"errors,omitempty"`
-	astExpression   bool
-	pipeFields      []pipeFieldInventory
+	// EventCategoryAny describes a root event filter; correlation terms carry their own flag.
+	EventCategoryAny bool                 `json:"event_category_any,omitempty"`
+	Conditions       []Condition          `json:"conditions"`
+	Expression       *ConditionExpression `json:"expression,omitempty"`
+	EventCategories  []string             `json:"event_categories,omitempty"` // unique categories in source order
+	Sequence         *SequenceInfo        `json:"sequence,omitempty"`         // set for sequence/join/sample queries
+	Pipes            []PipeInfo           `json:"pipes,omitempty"`
+	Commands         []string             `json:"commands,omitempty"`  // construct kind + pipe names, in order
+	Fields           []string             `json:"fields,omitempty"`    // every field referenced anywhere (source order, deduped)
+	JoinKeys         []string             `json:"join_keys,omitempty"` // every by-clause field (global + per-step)
+	Errors           []string             `json:"errors,omitempty"`
+	astExpression    bool
+	pipeFields       []pipeFieldInventory
 }
 
 // pipeFieldInventory is trusted only while its public descriptor still matches.
@@ -186,6 +190,7 @@ func extractSubqueryWithBudget(e *EventQuery, budget *parseBudget) *ParseResult 
 	if e == nil {
 		return sub
 	}
+	sub.EventCategoryAny = e.CategoryAny
 	ex := newExtractorWithBudget(sub, budget)
 	ex.enterEventQuery(e, 0, false, false, "")
 	sub.astExpression = true
@@ -202,14 +207,15 @@ type extractor struct {
 	budget *parseBudget
 	res    *ParseResult
 
-	category  string
-	step      int
-	fromUntil bool
-	missing   bool
-	pipeStage int
-	lineage   string
-	negated   bool
-	logicalOp string // connective for the next emitted condition
+	categoryAny bool
+	category    string
+	step        int
+	fromUntil   bool
+	missing     bool
+	pipeStage   int
+	lineage     string
+	negated     bool
+	logicalOp   string // connective for the next emitted condition
 
 	mergeGroup     int
 	nextMergeGroup int
@@ -229,6 +235,7 @@ func (ex *extractor) extractQuery(q *Query) {
 	}
 	switch body := q.Body.(type) {
 	case *EventQuery:
+		ex.res.EventCategoryAny = body.CategoryAny
 		ex.enterEventQuery(body, 0, false, false, "")
 	case *Sequence:
 		ex.extractSequence(body)
@@ -283,6 +290,8 @@ func (ex *extractor) enterEventQuery(e *EventQuery, step int, fromUntil, missing
 			ex.res.EventCategories = append(ex.res.EventCategories, cat)
 		}
 	}
+	prevAny := ex.categoryAny
+	ex.categoryAny = e.CategoryAny
 	prevCat, prevStep, prevUntil, prevMissing := ex.category, ex.step, ex.fromUntil, ex.missing
 	ex.category, ex.step, ex.fromUntil, ex.missing = cat, step, fromUntil, missing
 	ex.logicalOp = seedOp
@@ -290,6 +299,7 @@ func (ex *extractor) enterEventQuery(e *EventQuery, step int, fromUntil, missing
 		ex.collectFields(e.Where, nil)
 		ex.walkExpr(e.Where)
 	}
+	ex.categoryAny = prevAny
 	ex.category, ex.step, ex.fromUntil, ex.missing = prevCat, prevStep, prevUntil, prevMissing
 }
 
@@ -350,6 +360,9 @@ func (ex *extractor) extractSequenceTerm(st *SequenceStep, index int, fromUntil 
 		ex.budget.addOutput(len(category))
 	}
 	info := SequenceStepInfo{Missing: st.Missing, Runs: runs, EventCategory: category}
+	if st.Query != nil {
+		info.EventCategoryAny = st.Query.CategoryAny
+	}
 	for _, by := range st.By {
 		info.ByKeys = append(info.ByKeys, correlationKeyFromExpr(by, ex.budget))
 		info.ByFields = append(info.ByFields, ex.registerJoinKey(by)...)
@@ -652,6 +665,7 @@ func (ex *extractor) emit(c Condition) {
 	}
 	c.Negated = c.Negated != ex.negated // XOR with walk-context negation
 	c.EventCategory = ex.category
+	c.EventCategoryAny = ex.categoryAny
 	c.SequenceStep = ex.step
 	c.FromUntil = ex.fromUntil
 	c.FromMissing = ex.missing
@@ -664,6 +678,9 @@ func (ex *extractor) emit(c Condition) {
 	ex.logicalOp = ""
 	ex.budget.condition()
 	textBound := 96 + jsonTextBound(c.Field, ex.budget) + jsonTextBound(c.Operator, ex.budget) + jsonTextBound(c.Value, ex.budget) + jsonTextBound(c.EventCategory, ex.budget) + jsonTextBound(c.LogicalOp, ex.budget) + jsonTextBound(c.Function, ex.budget) + jsonTextBound(c.Lineage, ex.budget)
+	if c.EventCategoryAny {
+		textBound += len(`,"event_category_any":true`)
+	}
 	for _, text := range c.Alternatives {
 		textBound += 4 + jsonTextBound(text, ex.budget)
 	}
@@ -1035,6 +1052,7 @@ func canMergeConditionAlternative(a, b Condition) bool {
 		slices.Equal(a.CoFields, b.CoFields) &&
 		a.FromMissing == b.FromMissing &&
 		a.EventCategory == b.EventCategory &&
+		a.EventCategoryAny == b.EventCategoryAny &&
 		a.SequenceStep == b.SequenceStep &&
 		a.PipeStage == b.PipeStage &&
 		a.FromUntil == b.FromUntil &&
@@ -1239,7 +1257,7 @@ func conditionDedupKey(c Condition) string {
 	for _, value := range []string{c.Field, c.Operator, c.Value, c.EventCategory, c.Function, c.Lineage, c.PredicateSyntax} {
 		writeIdentityString(&b, value)
 	}
-	for _, value := range []bool{c.Negated, c.CaseInsensitive, c.FromUntil, c.FromMissing, c.IsOptional, c.ValueIsField} {
+	for _, value := range []bool{c.EventCategoryAny, c.Negated, c.CaseInsensitive, c.FromUntil, c.FromMissing, c.IsOptional, c.ValueIsField} {
 		if value {
 			b.WriteByte('1')
 		} else {

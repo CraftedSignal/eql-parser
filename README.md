@@ -190,6 +190,13 @@ and structured `value` leaves. Scalar syntax is canonical rendering, not the ori
 substring or an evaluated truth value. For a sequence, join, or sample it is
 the AND of the positive steps' own trees; missing events and `until` appear
 only under `Sequence`.
+`EventCategoryAny` distinguishes the unrestricted `any` keyword from the literal
+category `"any"`. It is present on root event-filter results, correlation steps,
+their recursive subqueries, and conditions (including the semantic API). Sequence
+roots do not aggregate this flag. Existing category strings remain unchanged;
+JSON adds `event_category_any: true` only for wildcard event filters. Older JSON
+without this flag remains readable but cannot resolve the former ambiguity.
+
 Each `Condition` records the `Field`, `Operator`, `Value`, `Negated`,
 `CaseInsensitive`, `LogicalOp`, `Alternatives`, `EventCategory`,
 `SequenceStep`, `FromUntil`, `FromMissing`, `PipeStage`, `IsOptional`,
