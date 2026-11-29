@@ -97,3 +97,70 @@ func unicodeEscapePublicResults(query string) map[string]unicodeEscapeResult {
 	s, sc := AnalyzeQuery(query), AnalyzeQueryContext(context.Background(), query)
 	return map[string]unicodeEscapeResult{"extract": {r.Conditions, r.Errors}, "extract context": {rc.Conditions, rc.Errors}, "analyze": {s.Conditions, s.Errors}, "analyze context": {sc.Conditions, sc.Errors}}
 }
+
+func TestInvalidUnicodeEscapeAuthoredPosition(t *testing.T) {
+	for _, ending := range []string{"\n", "\r\n", "\r"} {
+		for _, prefix := range []string{"é", "😀"} {
+			expression := ending + `  ?name regex "` + prefix + `\u{D800}" and ?tail == "ok"`
+			query := "any where" + expression
+			// The backslash is authored column 17, measured in Unicode runes,
+			// not UTF-8 bytes or the decoder's later closing-brace position.
+			want := `line 2:17: invalid Unicode character code "D800"`
+			for api, parse := range map[string]func(string) (*Query, error){"parse": Parse, "parse context": func(q string) (*Query, error) { return ParseContext(context.Background(), q) }} {
+				_, err := parse(query)
+				if err == nil || err.Error() != want {
+					t.Errorf("%s position for %q: got %v want %s", api, query, err, want)
+				}
+			}
+			for api, parse := range map[string]func(string) (Expr, error){"expression": ParseExpression, "expression context": func(q string) (Expr, error) { return ParseExpressionContext(context.Background(), q) }} {
+				_, err := parse(expression)
+				if err == nil || err.Error() != want {
+					t.Errorf("%s authored position: got %v want %s", api, err, want)
+				}
+			}
+			for api, r := range unicodeEscapePublicResults(query) {
+				if len(r.errors) != 1 || r.errors[0] != want {
+					t.Errorf("%s authored position: got %v want %s", api, r.errors, want)
+				}
+			}
+		}
+	}
+}
+
+func TestInvalidUnicodeEscapePreservesFollowingCondition(t *testing.T) {
+	for _, op := range []string{"and", "or"} {
+		expression := `?name regex "é\u{D800}" ` + op + ` ?tail == "ok"`
+		query := "any where " + expression
+		for api, parse := range map[string]func(string) (*Query, error){"parse": Parse, "parse context": func(q string) (*Query, error) { return ParseContext(context.Background(), q) }} {
+			ast, err := parse(query)
+			if err == nil || ast == nil || !strings.HasSuffix(ast.String(), op+` ?tail == "ok"`) {
+				t.Errorf("%s lost following AST condition: %v / %+v", api, err, ast)
+			}
+		}
+		for api, parse := range map[string]func(string) (Expr, error){"expression": ParseExpression, "expression context": func(q string) (Expr, error) { return ParseExpressionContext(context.Background(), q) }} {
+			ast, err := parse(expression)
+			if err == nil || ast == nil || !strings.HasSuffix(ExprString(ast), op+` ?tail == "ok"`) {
+				t.Errorf("%s lost following AST expression: %v / %+v", api, err, ast)
+			}
+		}
+		for api, r := range unicodeEscapePublicResults(query) {
+			if len(r.errors) != 1 || len(r.conditions) != 2 {
+				t.Fatalf("%s recovery count: %+v", api, r)
+			}
+			first, tail := r.conditions[0], r.conditions[1]
+			if first.Field != "name" || first.Value != "é�" || !first.IsOptional || tail.Field != "tail" || tail.Operator != "==" || tail.Value != "ok" || !tail.IsOptional || tail.Negated || tail.RHS == nil || tail.RHS.Kind != OperandString || tail.RHS.Text != "ok" || tail.LogicalOp != strings.ToUpper(op) {
+				t.Errorf("%s changed recovered/following predicates: %+v", api, r.conditions)
+			}
+		}
+		for _, r := range []*ParseResult{ExtractConditions(query), ExtractConditionsContext(context.Background(), query)} {
+			if r.Expression == nil || r.Expression.Operator != BooleanOperator(op) || len(r.Expression.Children) != 2 || r.Expression.Children[0].ConditionIndex != 0 || r.Expression.Children[1].ConditionIndex != 1 {
+				t.Fatalf("recovery lost parsed Boolean ownership: %+v", r.Expression)
+			}
+		}
+		for _, r := range []*SemanticQuery{AnalyzeQuery(query), AnalyzeQueryContext(context.Background(), query)} {
+			if r.Expression == nil || r.Expression.Operator != BooleanOperator(op) || len(r.Expression.Children) != 2 || r.Expression.Children[1].Condition == nil || r.Expression.Children[1].Condition.Field != "tail" || r.Expression.Children[1].Condition.Value != "ok" {
+				t.Fatalf("recovery lost semantic following condition: %+v", r.Expression)
+			}
+		}
+	}
+}
