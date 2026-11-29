@@ -9,15 +9,17 @@ import (
 // It resolves parser output into stable condition-bearing nodes so callers do
 // not need to understand parser internals or condition indexes.
 type SemanticQuery struct {
-	Conditions      []Condition         `json:"conditions,omitempty"`
-	Expression      *SemanticExpression `json:"expression,omitempty"`
-	EventCategories []string            `json:"event_categories,omitempty"`
-	Sequence        *SemanticSequence   `json:"sequence,omitempty"`
-	Pipes           []PipeInfo          `json:"pipes,omitempty"`
-	Commands        []string            `json:"commands,omitempty"`
-	Fields          []string            `json:"fields,omitempty"`
-	JoinKeys        []string            `json:"join_keys,omitempty"`
-	Errors          []string            `json:"errors,omitempty"`
+	// EventCategoryAny describes a root event filter, not the aggregate correlation query.
+	EventCategoryAny bool                `json:"event_category_any,omitempty"`
+	Conditions       []Condition         `json:"conditions,omitempty"`
+	Expression       *SemanticExpression `json:"expression,omitempty"`
+	EventCategories  []string            `json:"event_categories,omitempty"`
+	Sequence         *SemanticSequence   `json:"sequence,omitempty"`
+	Pipes            []PipeInfo          `json:"pipes,omitempty"`
+	Commands         []string            `json:"commands,omitempty"`
+	Fields           []string            `json:"fields,omitempty"`
+	JoinKeys         []string            `json:"join_keys,omitempty"`
+	Errors           []string            `json:"errors,omitempty"`
 }
 
 // SemanticExpression preserves boolean grouping while pointing directly at
@@ -46,11 +48,12 @@ type SemanticSequence struct {
 // Runs carries multiplicity; the semantic Boolean tree is only a predicate
 // projection, not an evaluator of temporal ordering or repeated occurrences.
 type SemanticSequenceStep struct {
-	EventCategory string           `json:"event_category"`
-	ByFields      []string         `json:"by_fields,omitempty"`
-	ByKeys        []CorrelationKey `json:"by_keys,omitempty"`
-	Runs          int              `json:"runs,omitempty"`
-	Missing       bool             `json:"missing,omitempty"`
+	EventCategoryAny bool             `json:"event_category_any,omitempty"`
+	EventCategory    string           `json:"event_category"`
+	ByFields         []string         `json:"by_fields,omitempty"`
+	ByKeys           []CorrelationKey `json:"by_keys,omitempty"`
+	Runs             int              `json:"runs,omitempty"`
+	Missing          bool             `json:"missing,omitempty"`
 	// ConditionCount counts flat condition records emitted for this term before
 	// OR-alternative merging. It does not index final Subquery.Conditions.
 	ConditionCount int            `json:"condition_count"`
@@ -94,14 +97,15 @@ func semanticFromExtractionWithBudget(result *ParseResult, budget *parseBudget) 
 		return nil
 	}
 	semantic := &SemanticQuery{
-		Conditions:      cloneSemanticConditionsWithBudget(result.Conditions, budget),
-		EventCategories: cloneSemanticStringsWithBudget(result.EventCategories, budget),
-		Sequence:        semanticSequenceFromParseSequenceWithBudget(result.Sequence, budget),
-		Pipes:           cloneSemanticPipesWithBudget(result.Pipes, budget),
-		Commands:        cloneSemanticStringsWithBudget(result.Commands, budget),
-		Fields:          cloneSemanticStringsWithBudget(result.Fields, budget),
-		JoinKeys:        cloneSemanticStringsWithBudget(result.JoinKeys, budget),
-		Errors:          cloneSemanticStringsWithBudget(result.Errors, budget),
+		EventCategoryAny: result.EventCategoryAny,
+		Conditions:       cloneSemanticConditionsWithBudget(result.Conditions, budget),
+		EventCategories:  cloneSemanticStringsWithBudget(result.EventCategories, budget),
+		Sequence:         semanticSequenceFromParseSequenceWithBudget(result.Sequence, budget),
+		Pipes:            cloneSemanticPipesWithBudget(result.Pipes, budget),
+		Commands:         cloneSemanticStringsWithBudget(result.Commands, budget),
+		Fields:           cloneSemanticStringsWithBudget(result.Fields, budget),
+		JoinKeys:         cloneSemanticStringsWithBudget(result.JoinKeys, budget),
+		Errors:           cloneSemanticStringsWithBudget(result.Errors, budget),
 	}
 	semantic.Expression = semanticExpressionFromParseExpressionWithBudget(result.Expression, semantic.Conditions, budget)
 	if semantic.Expression == nil && semantic.Sequence != nil {
@@ -293,13 +297,14 @@ func semanticSequenceStepFromParseStepWithBudget(step *SequenceStepInfo, budget 
 		return nil
 	}
 	return &SemanticSequenceStep{
-		EventCategory:  step.EventCategory,
-		ByFields:       cloneSemanticStringsWithBudget(step.ByFields, budget),
-		ByKeys:         cloneCorrelationKeysWithBudget(step.ByKeys, budget),
-		Runs:           step.Runs,
-		Missing:        step.Missing,
-		ConditionCount: step.ConditionCount,
-		Subquery:       semanticFromExtractionWithBudget(step.Subquery, budget),
+		EventCategory:    step.EventCategory,
+		EventCategoryAny: step.EventCategoryAny,
+		ByFields:         cloneSemanticStringsWithBudget(step.ByFields, budget),
+		ByKeys:           cloneCorrelationKeysWithBudget(step.ByKeys, budget),
+		Runs:             step.Runs,
+		Missing:          step.Missing,
+		ConditionCount:   step.ConditionCount,
+		Subquery:         semanticFromExtractionWithBudget(step.Subquery, budget),
 	}
 }
 
