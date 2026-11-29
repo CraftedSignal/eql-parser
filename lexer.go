@@ -507,6 +507,7 @@ func (l *lexer) lexString(start, startLine, startCol int, quote byte, raw bool) 
 // are kept literally (backslash and all) so patterns like Windows paths in
 // sloppy content survive extraction.
 func (l *lexer) lexEscape(val *strings.Builder) {
+	escapeLine, escapeCol := l.line, l.col
 	l.advance() // backslash
 	if l.pos >= len(l.input) {
 		val.WriteByte('\\')
@@ -546,6 +547,7 @@ func (l *lexer) lexEscape(val *strings.Builder) {
 				if utf8.ValidRune(cp) {
 					val.WriteRune(cp)
 				} else {
+					l.errorf(escapeLine, escapeCol, "invalid Unicode character code %q", l.input[hexStart:end])
 					val.WriteRune(utf8.RuneError)
 				}
 				for l.pos <= end {
