@@ -307,6 +307,24 @@ predicates still reference their fields. Existing non-filter pipe roles require
 trusted extraction metadata; serialized pipe descriptors alone do not establish
 those roles. The helper does not traverse operand or expression graphs.
 
+Legacy `arraySearch(array, variable, predicate)` and `arrayCount` bind their
+second argument only within the third argument. Event-field discovery,
+`CoFields`, primary fields, pipe inventories and computed join-key inventories
+exclude that declaration and references rooted in its local name. The array
+argument is inspected in the outer scope, nested bindings shadow only their
+body, and later siblings regain the outer scope. Base path segments match
+exactly and case-sensitively: `itemized` and the single escaped name
+`` `item.user` `` remain event fields under a local `item` binding. Complete
+call syntax and structured/opaque expressions remain unchanged; local paths
+are not rewritten into fabricated event-column names.
+
+Scope recognition uses the exact legacy names `arraySearch`/`arrayCount`, three
+arguments, and a simple, unoptional, unindexed declaration. Other function
+spellings and unsupported declaration shapes retain the existing permissive
+syntactic interpretation; they do not establish a proven local binding or
+backend validity. This changes field inventories and usage conclusions for
+valid legacy array callbacks, not their predicate meaning.
+
 For nil results, empty field names, or metadata exceeding its shared limit of
 4,096 inspected items or 128 KiB of inspected text, it returns an empty usage.
 That conservative result is not proof that the field is absent. Limits include
