@@ -46,7 +46,7 @@ func TestMaxspanRequiresPositiveIntegerLiteral(t *testing.T) {
 }
 
 func TestMaxspanPositiveIntegerBoundaries(t *testing.T) {
-	for _, span := range []string{"1ms", "1s", "0001s", "9223372036854775807ms", "9223372036854775808ms", "99999999999999999999d"} {
+	for _, span := range []string{"1ms", "1s", "0001s", "9223372036854775807ms"} {
 		query := "sequence with maxspan=" + span + " [process where x == 1] ![file where y == 2]"
 		if _, err := Parse(query); err != nil {
 			t.Errorf("%s: %v", span, err)
@@ -70,6 +70,46 @@ func TestMaxspanPositiveIntegerBoundaries(t *testing.T) {
 	for span, want := range map[string]int64{"0s": 0, "0.5s": 500, "1.0s": 1000, "1e2s": 100000} {
 		if got, ok := MaxSpanDuration(span); !ok || got != want {
 			t.Errorf("helper %s = %d,%v", span, got, ok)
+		}
+	}
+}
+
+// Oversized integer text remains inspectable. These are tolerance/projection
+// controls, not claims that an Elasticsearch backend accepts the magnitudes.
+func TestMaxspanOverflowMetadataRemainsInspectable(t *testing.T) {
+	for _, span := range []string{"9223372036854775808ms", "99999999999999999999d"} {
+		query := "sequence with maxspan=" + span + " [process where x == 1] [file where y == 2]"
+		for _, r := range []*ParseResult{ExtractConditions(query), ExtractConditionsContext(context.Background(), query)} {
+			if r.Sequence == nil || r.Sequence.MaxSpan != span || r.Sequence.MaxSpanMS != 0 || len(r.Conditions) != 2 {
+				t.Fatalf("lost overflow metadata: %+v", r)
+			}
+		}
+		for _, r := range []*SemanticQuery{AnalyzeQuery(query), AnalyzeQueryContext(context.Background(), query)} {
+			if r.Sequence == nil || r.Sequence.MaxSpan != span || r.Sequence.MaxSpanMS != 0 || len(r.Conditions) != 2 {
+				t.Fatalf("lost overflow metadata: %+v", r)
+			}
+		}
+	}
+}
+
+func TestMaxspanSignedTokensAlreadyReportSyntaxErrors(t *testing.T) {
+	for _, span := range []string{"-1s", "+1s", "-0s", "+0s"} {
+		query := "sequence with maxspan=" + span + " [process where true] [file where true]"
+		if _, err := Parse(query); err == nil {
+			t.Errorf("Parse accepted %s", span)
+		}
+		if _, err := ParseContext(context.Background(), query); err == nil {
+			t.Errorf("ParseContext accepted %s", span)
+		}
+		for _, r := range []*ParseResult{ExtractConditions(query), ExtractConditionsContext(context.Background(), query)} {
+			if len(r.Errors) == 0 {
+				t.Errorf("extraction accepted %s", span)
+			}
+		}
+		for _, r := range []*SemanticQuery{AnalyzeQuery(query), AnalyzeQueryContext(context.Background(), query)} {
+			if len(r.Errors) == 0 {
+				t.Errorf("analysis accepted %s", span)
+			}
 		}
 	}
 }
