@@ -129,7 +129,8 @@ func (t TokenType) String() string {
 
 // keywords maps lowercase keyword text to its token type. EQL keywords are
 // lowercase; operator aliases match case-insensitively for robustness against
-// hand-edited content. Literal spellings remain exact to preserve field names.
+// hand-edited content. Literal and wildcard-category spellings remain exact
+// to preserve identifiers.
 var keywords = map[string]TokenType{
 	"and":      TokenAnd,
 	"or":       TokenOr,
@@ -152,12 +153,13 @@ var keywords = map[string]TokenType{
 	"null":     TokenNull,
 }
 
-// keywordType keeps literal identity separate from tolerant operator aliases.
-// Elastic's lexer recognizes only lowercase true, false and null literals.
+// keywordType keeps literal and wildcard identity separate from tolerant
+// operator aliases.
+// Elastic's lexer recognizes only lowercase true, false, null and any keywords.
 func keywordType(word string) (TokenType, bool) {
 	lower := strings.ToLower(word)
 	typ, ok := keywords[lower]
-	if (typ == TokenTrue || typ == TokenFalse || typ == TokenNull) && word != lower {
+	if (typ == TokenTrue || typ == TokenFalse || typ == TokenNull || typ == TokenAny) && word != lower {
 		return TokenIdent, false
 	}
 	return typ, ok
