@@ -1066,10 +1066,12 @@ const (
 // using the same vocabulary as the sibling parsers: a correlation key
 // (join_key), a primary-stream filter (main), a correlated-event filter
 // (joined), or several roles at once (ambiguous). A field the query never
-// references is ProvenanceUnknown. Pipe roles require unmodified AST metadata
+// references is ProvenanceUnknown. Correlation event terms also use their
+// self-contained Subquery.Fields inventories. Bounded metadata exhaustion
+// returns ProvenanceUnknown. Pipe roles require unmodified AST metadata
 // from extraction; manual or JSON-restored Pipes alone do not establish roles.
 func ClassifyFieldProvenance(r *ParseResult, field string) FieldProvenance {
-	if r == nil || field == "" {
+	if r == nil || field == "" || !fieldUsageWithinBudget(r, field) {
 		return ProvenanceUnknown
 	}
 
@@ -1083,6 +1085,14 @@ func ClassifyFieldProvenance(r *ParseResult, field string) FieldProvenance {
 
 	inMain, inJoined := false, false
 	present := isJoinKey
+	visitCorrelationFieldScopes(r, field, func(step int, until bool) {
+		present = true
+		if until || step > 0 {
+			inJoined = true
+		} else {
+			inMain = true
+		}
+	})
 	for _, c := range r.Conditions {
 		if c.Field != field && (!c.ValueIsField || c.Value != field) && !contains(c.CoFields, field) {
 			continue
@@ -1307,6 +1317,8 @@ func (r *ParseResult) GroupByFields() []string {
 }
 
 // ClassifyFieldUsage reports how a field participates in the parsed query.
+// Correlation event terms include their self-contained Subquery.Fields inventory;
+// bounded metadata exhaustion returns no positive roles.
 // Pipe roles require unmodified AST metadata from extraction; manual or
 // JSON-restored Pipes alone do not establish roles.
 func ClassifyFieldUsage(r *ParseResult, field string) FieldUsage {
@@ -1321,6 +1333,14 @@ func ClassifyFieldUsage(r *ParseResult, field string) FieldUsage {
 		}
 	}
 	stepSeen := map[int]struct{}{}
+	visitCorrelationFieldScopes(r, field, func(step int, until bool) {
+		if until {
+			u.InUntil = true
+			return
+		}
+		stepSeen[step] = struct{}{}
+		u.Steps = append(u.Steps, step)
+	})
 	for _, c := range r.Conditions {
 		if c.Field != field && (!c.ValueIsField || c.Value != field) && !contains(c.CoFields, field) {
 			continue

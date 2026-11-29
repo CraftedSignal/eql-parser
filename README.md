@@ -294,6 +294,24 @@ Parsing is intentionally permissive: field-to-field comparisons such as
 `x == y` can be represented locally, although modern Elasticsearch EQL does
 not support them. Parser acceptance alone does not establish service support.
 
+For sequence, join and sample event terms, both field-role helpers also read
+that term's self-contained `Subquery.Fields` inventory. This includes field
+references inside compound pattern/membership value predicates that emit no
+flat conditions. It does not evaluate the predicate or infer backend support.
+The inventory excludes the surrounding join keys and downstream pipes; `until`
+retains its separate role and shared fields can have multiple roles. Opaque
+syntax is never reparsed. Standalone value/scalar predicates without flat field
+metadata retain the existing conservative helper behavior.
+
+Both helpers bound inspected condition, key, pipe and term-field metadata to
+4,096 items and 128 KiB of text in total; exhaustion returns no positive roles.
+They inspect only shallow event-filter inventories, not recursive expression or
+subquery graphs. Nested correlations, pipes or errors inside a manually supplied
+term `Subquery` do not establish these additional event roles. Nor do term
+inventories carrying join keys or condition tags from another step, an `until`
+clause, a missing event, or a pipe. Caller-supplied
+inventories are metadata, not authenticated query evidence.
+
 `ClassifyFieldUsage` includes exact, case-sensitive references in each condition's
 `CoFields`, including secondary operands of functions and arithmetic. Standalone
 Boolean calls also retain all secondary field references in source order, with
