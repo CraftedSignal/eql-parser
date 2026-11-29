@@ -196,7 +196,8 @@ substring or an evaluated truth value. For a sequence, join, or sample it is
 the AND of the positive steps' own trees; missing events and `until` appear
 only under `Sequence`.
 `EventCategoryAny` distinguishes the unrestricted `any` keyword from the literal
-category `"any"`. It is present on root event-filter results, correlation steps,
+category `"any"`. Only exact lowercase `any` is unrestricted; `ANY` and `Any`
+are literal category identifiers (and retain their spelling as field names). It is present on root event-filter results, correlation steps,
 their recursive subqueries, and conditions (including the semantic API). Sequence
 roots do not aggregate this flag. Existing category strings remain unchanged;
 JSON adds `event_category_any: true` only for wildcard event filters. Older JSON
