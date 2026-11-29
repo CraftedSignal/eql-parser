@@ -615,7 +615,7 @@ var booleanFunctions = map[string]string{
 func (ex *extractor) emitCall(c *Call) {
 	canonical := canonicalFunction(c.Name)
 
-	f, _ := primaryFieldWithBudget(&Paren{X: argsAsExpr(c)}, ex.budget)
+	f, _ := primaryFieldWithBudget(c, ex.budget)
 	if f == nil {
 		return
 	}
@@ -643,18 +643,6 @@ func (ex *extractor) emitCall(c *Call) {
 		}
 	}
 	ex.emit(cond)
-}
-
-// argsAsExpr chains call arguments so primaryField can scan them in order.
-func argsAsExpr(c *Call) Expr {
-	if len(c.Args) == 0 {
-		return &Literal{Kind: LitNull}
-	}
-	e := c.Args[0]
-	for _, a := range c.Args[1:] {
-		e = &Binary{Op: "+", L: e, R: a}
-	}
-	return e
 }
 
 func (ex *extractor) emit(c Condition) {
@@ -705,38 +693,9 @@ func primaryField(e Expr) (*Field, string) {
 	return primaryFieldWithBudget(e, nil)
 }
 
-func primaryFieldWithBudget(e Expr, budget *parseBudget) (*Field, string) {
-	budget.check(1)
-	switch v := e.(type) {
-	case *Field:
-		return v, ""
-	case *Paren:
-		return primaryFieldWithBudget(v.X, budget)
-	case *Unary:
-		return primaryFieldWithBudget(v.X, budget)
-	case *Not:
-		return primaryFieldWithBudget(v.X, budget)
-	case *Binary:
-		if f, fn := primaryFieldWithBudget(v.L, budget); f != nil {
-			return f, fn
-		}
-		return primaryFieldWithBudget(v.R, budget)
-	case *Call:
-		for _, a := range v.Args {
-			if f, fn := primaryFieldWithBudget(a, budget); f != nil {
-				if fn == "" {
-					fn = canonicalFunction(v.Name)
-				}
-				return f, fn
-			}
-		}
-		return nil, ""
-	case *InExpr:
-		return primaryFieldWithBudget(v.X, budget)
-	case *PatternExpr:
-		return primaryFieldWithBudget(v.X, budget)
-	}
-	return nil, ""
+func primaryFieldWithBudget(e Expr, budget *parseBudget) (field *Field, function string) {
+	visitFreeEventFields(e, budget, true, func(f *Field, fn string) bool { field, function = f, fn; return false })
+	return field, function
 }
 
 func canonicalFunction(name string) string {
@@ -751,42 +710,7 @@ func canonicalFunction(name string) string {
 
 func collectFieldNodesWithBudget(e Expr, budget *parseBudget) []*Field {
 	var out []*Field
-	var walk func(Expr)
-	walk = func(e Expr) {
-		budget.check(1)
-		switch v := e.(type) {
-		case *Field:
-			out = append(out, v)
-		case *Paren:
-			walk(v.X)
-		case *Unary:
-			walk(v.X)
-		case *Not:
-			walk(v.X)
-		case *Binary:
-			walk(v.L)
-			walk(v.R)
-		case *Call:
-			for _, a := range v.Args {
-				walk(a)
-			}
-		case *InExpr:
-			walk(v.X)
-			for _, i := range v.List {
-				walk(i)
-			}
-		case *PatternExpr:
-			walk(v.X)
-			for _, pat := range v.Patterns {
-				walk(pat)
-			}
-		case *Lineage:
-			if v.Sub != nil && v.Sub.Where != nil {
-				walk(v.Sub.Where)
-			}
-		}
-	}
-	walk(e)
+	visitFreeEventFields(e, budget, false, func(f *Field, _ string) bool { out = append(out, f); return true })
 	return out
 }
 
