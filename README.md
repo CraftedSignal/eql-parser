@@ -109,8 +109,9 @@ the sequence, each step, and `until`. Each entry keeps complete canonical
 expressions keep their syntax with no `Field` summary. The syntax is preserved
 for inspection and does not imply that an Elasticsearch backend can execute
 the expression. Global and term keys stay in their own scopes, including
-duplicates. `ByFields`, `JoinKeys`, and field discovery remain compatibility
-projections and can omit optional markers or flatten fields from computed keys.
+duplicates. Local join-key counts must agree across correlation terms, including
+an authored `until` term; `with runs` changes repetition, not key arity.
+`ByFields`, `JoinKeys`, and field discovery remain compatibility projections and can omit optional markers or flatten fields from computed keys.
 Older serialized results without `ByKeys` do not establish that keys were
 required; do not reconstruct descriptors from `ByFields`.
 

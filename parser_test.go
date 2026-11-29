@@ -326,7 +326,7 @@ var roundTripQueries = []string{
 	`process where ?user.id != null`,
 	`process where process.args[0] == "--inject" and process.args[1] : "*.dll"`,
 	"process where `weird-field` == 1",
-	`sequence by host.id with maxspan=30s [process where a == 1] by pid [network where b == 2] by pid until [process where c == 3]`,
+	`sequence by host.id with maxspan=30s [process where a == 1] by pid [network where b == 2] by pid until [process where c == 3] by pid`,
 	`sequence with maxspan=1m [a where true] ![b where x == "y"]`,
 	`sequence [a where true] by x with runs=3 [b where true] by y`,
 	`join by user.name [process where true] [network where true]`,
