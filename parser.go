@@ -402,6 +402,8 @@ func (p *parser) parseSequenceStep(kind SequenceKind) *SequenceStep {
 		st.WithKey = keyTok.Value
 		if !strings.EqualFold(keyTok.Value, "runs") {
 			p.errorAt(keyTok, "unknown event modifier %q (expected 'runs')", keyTok.Value)
+		} else if kind == KindSample {
+			p.errorAt(keyTok, "sample does not support 'with runs'")
 		}
 		if _, ok := p.expect(TokenAssign); !ok {
 			return st
