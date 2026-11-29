@@ -295,9 +295,14 @@ Parsing is intentionally permissive: field-to-field comparisons such as
 not support them. Parser acceptance alone does not establish service support.
 
 `ClassifyFieldUsage` includes exact, case-sensitive references in each condition's
-`CoFields`, including secondary operands of functions and arithmetic. Pipe-filter
-roles take precedence over `until`, which takes precedence over sequence-step
-roles; repeated step references are reported once in first-seen order. Negated
+`CoFields`, including secondary operands of functions and arithmetic. Standalone
+Boolean calls also retain all secondary field references in source order, with
+exact-case duplicates removed. Their legacy `Value` remains the first literal
+argument and `ValueIsField` remains false; the complete call stays an opaque
+scalar expression rather than an executable flat comparison. Compound
+membership/pattern value predicates continue to emit no flat conditions.
+Pipe-filter roles take precedence over `until`, which takes precedence over
+sequence-step roles; repeated step references are reported once in first-seen order. Negated
 predicates still reference their fields. Existing non-filter pipe roles require
 trusted extraction metadata; serialized pipe descriptors alone do not establish
 those roles. The helper does not traverse operand or expression graphs.

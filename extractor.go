@@ -32,7 +32,7 @@ type Condition struct {
 	IsOptional       bool     `json:"is_optional,omitempty"`      // field carried the ? optional marker
 	Function         string   `json:"function,omitempty"`         // function wrapping the field, e.g. "length" in length(f) > 5
 	ValueIsField     bool     `json:"value_is_field,omitempty"`   // Value names another field (field-to-field comparison)
-	CoFields         []string `json:"co_fields,omitempty"`        // other fields in the same comparison (e.g. b in "a + b > 10")
+	CoFields         []string `json:"co_fields,omitempty"`        // other fields in the same predicate (e.g. b in "a + b > 10" or stringContains(a,b))
 	Lineage          string   `json:"lineage,omitempty"`          // "child", "descendant", "event" for legacy lineage subqueries
 	RHS              *Operand `json:"rhs,omitempty"`              // typed normalized value side, when known
 	PredicateSyntax  string   `json:"predicate_syntax,omitempty"` // complete canonical atomic predicate
@@ -634,6 +634,7 @@ func (ex *extractor) emitCall(c *Call) {
 		CaseInsensitive: c.Insensitive,
 		IsOptional:      f.Optional,
 		Function:        canonical,
+		CoFields:        coFieldsWithBudget(c, nil, f.Name(), "", ex.budget),
 	}
 	if len(literals) > 0 {
 		cond.Value = literals[0]
