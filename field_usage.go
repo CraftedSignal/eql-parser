@@ -33,6 +33,9 @@ func fieldUsageWithinBudget(r *ParseResult, field string) bool {
 	if !chargeString(field) || !chargeItems(len(r.Conditions)) || !stringsFit(r.JoinKeys) || !chargeItems(len(r.Pipes)) || !chargeItems(len(r.pipeFields)) {
 		return false
 	}
+	if !stringsFit(singleEventBodyFields(r)) {
+		return false
+	}
 	termFieldsFit := func(step *SequenceStepInfo) bool {
 		if step == nil || step.Subquery == nil {
 			return true
@@ -114,4 +117,20 @@ func visitCorrelationFieldScopes(r *ParseResult, field string, visit func(int, b
 	if contains(correlationEventFields(r.Sequence.Until), field) {
 		visit(0, true)
 	}
+}
+
+// BodyFields is captured before pipes run, unlike the global Fields inventory.
+// It is additive metadata: absence on older results establishes no body roles.
+// A correlation or contradictory event context cannot supply a single body.
+// The caller has charged Conditions before this shallow shape validation.
+func singleEventBodyFields(r *ParseResult) []string {
+	if len(r.BodyFields) == 0 || r.Sequence != nil || len(r.JoinKeys) != 0 || len(r.Errors) != 0 {
+		return nil
+	}
+	for _, c := range r.Conditions {
+		if c.SequenceStep != 0 || c.FromUntil || c.FromMissing || c.PipeStage < 0 || c.PipeStage > len(r.Pipes) {
+			return nil
+		}
+	}
+	return r.BodyFields
 }

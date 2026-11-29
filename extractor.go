@@ -83,9 +83,10 @@ type ParseResult struct {
 	EventCategories  []string             `json:"event_categories,omitempty"` // unique categories in source order
 	Sequence         *SequenceInfo        `json:"sequence,omitempty"`         // set for sequence/join/sample queries
 	Pipes            []PipeInfo           `json:"pipes,omitempty"`
-	Commands         []string             `json:"commands,omitempty"`  // construct kind + pipe names, in order
-	Fields           []string             `json:"fields,omitempty"`    // every field referenced anywhere (source order, deduped)
-	JoinKeys         []string             `json:"join_keys,omitempty"` // every by-clause field (global + per-step)
+	Commands         []string             `json:"commands,omitempty"`    // construct kind + pipe names, in order
+	Fields           []string             `json:"fields,omitempty"`      // every field referenced anywhere (source order, deduped)
+	BodyFields       []string             `json:"body_fields,omitempty"` // fields referenced in a single event body, excluding pipes
+	JoinKeys         []string             `json:"join_keys,omitempty"`   // every by-clause field (global + per-step)
 	Errors           []string             `json:"errors,omitempty"`
 	astExpression    bool
 	pipeFields       []pipeFieldInventory
@@ -193,6 +194,7 @@ func extractSubqueryWithBudget(e *EventQuery, budget *parseBudget) *ParseResult 
 	sub.EventCategoryAny = e.CategoryAny
 	ex := newExtractorWithBudget(sub, budget)
 	ex.enterEventQuery(e, 0, false, false, "")
+	sub.BodyFields = cloneSemanticStringsWithBudget(sub.Fields, budget)
 	sub.astExpression = true
 	rawExpression := buildConditionExpressionWithBudget(&Query{Body: e}, sub.Conditions, budget, ex.leaves)
 	var indexMap []int
@@ -237,6 +239,7 @@ func (ex *extractor) extractQuery(q *Query) {
 	case *EventQuery:
 		ex.res.EventCategoryAny = body.CategoryAny
 		ex.enterEventQuery(body, 0, false, false, "")
+		ex.res.BodyFields = cloneSemanticStringsWithBudget(ex.res.Fields, ex.budget)
 	case *Sequence:
 		ex.extractSequence(body)
 	}
@@ -1066,8 +1069,8 @@ const (
 // using the same vocabulary as the sibling parsers: a correlation key
 // (join_key), a primary-stream filter (main), a correlated-event filter
 // (joined), or several roles at once (ambiguous). A field the query never
-// references is ProvenanceUnknown. Correlation event terms also use their
-// self-contained Subquery.Fields inventories. Bounded metadata exhaustion
+// references is ProvenanceUnknown. Single-event bodies use BodyFields;
+// correlation event terms use their self-contained Subquery.Fields inventories. Bounded metadata exhaustion
 // returns ProvenanceUnknown. Pipe roles require unmodified AST metadata
 // from extraction; manual or JSON-restored Pipes alone do not establish roles.
 func ClassifyFieldProvenance(r *ParseResult, field string) FieldProvenance {
@@ -1083,8 +1086,8 @@ func ClassifyFieldProvenance(r *ParseResult, field string) FieldProvenance {
 		}
 	}
 
-	inMain, inJoined := false, false
-	present := isJoinKey
+	inMain, inJoined := contains(singleEventBodyFields(r), field), false
+	present := isJoinKey || inMain
 	visitCorrelationFieldScopes(r, field, func(step int, until bool) {
 		present = true
 		if until || step > 0 {
@@ -1317,8 +1320,9 @@ func (r *ParseResult) GroupByFields() []string {
 }
 
 // ClassifyFieldUsage reports how a field participates in the parsed query.
-// Correlation event terms include their self-contained Subquery.Fields inventory;
-// bounded metadata exhaustion returns no positive roles.
+// Single-event bodies include BodyFields; correlation event terms include
+// their self-contained Subquery.Fields inventory. Bounded metadata exhaustion
+// returns no positive roles.
 // Pipe roles require unmodified AST metadata from extraction; manual or
 // JSON-restored Pipes alone do not establish roles.
 func ClassifyFieldUsage(r *ParseResult, field string) FieldUsage {
@@ -1333,6 +1337,10 @@ func ClassifyFieldUsage(r *ParseResult, field string) FieldUsage {
 		}
 	}
 	stepSeen := map[int]struct{}{}
+	if contains(singleEventBodyFields(r), field) {
+		stepSeen[0] = struct{}{}
+		u.Steps = append(u.Steps, 0)
+	}
 	visitCorrelationFieldScopes(r, field, func(step int, until bool) {
 		if until {
 			u.InUntil = true

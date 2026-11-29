@@ -226,7 +226,7 @@ cancellation failure returns an error with no partial conditions or semantic
 tree. Ordinary syntax errors still support best-effort extraction.
 
 `ParseResult` carries `Conditions`, `EventCategories`, `Sequence`, `Pipes`,
-`Commands`, `Fields`, `JoinKeys` (also via `GroupByFields()`), and `Errors`.
+`Commands`, `Fields`, `BodyFields`, `JoinKeys` (also via `GroupByFields()`), and `Errors`.
 Pipe-field classification uses private AST-derived metadata bound to the extracted
 pipe descriptors. Manually constructed or JSON-restored `Pipes`, or descriptors
 changed after extraction, do not establish pipe roles; independent structured
@@ -300,17 +300,36 @@ references inside compound pattern/membership value predicates that emit no
 flat conditions. It does not evaluate the predicate or infer backend support.
 The inventory excludes the surrounding join keys and downstream pipes; `until`
 retains its separate role and shared fields can have multiple roles. Opaque
-syntax is never reparsed. Standalone value/scalar predicates without flat field
-metadata retain the existing conservative helper behavior.
+syntax is never reparsed.
+
+For a single event query, `BodyFields` (`body_fields` in JSON) records the same
+case-sensitive canonical field-name projection as `Fields`, limited to the event
+body before any pipes. Optional markers and quoted/indexed path identity remain
+in the complete expressions; this string inventory is not a typed path-identity
+proof. `Fields` continues to include references anywhere, including pipes. Both helpers use the
+body inventory for step-zero/main roles even when a compound predicate emits no
+flat conditions. A field used in both the body and a pipe retains both usage
+roles; pipe-only fields do not acquire a body role. Array callback locals remain
+excluded by the existing free-event-field collector. Term subqueries also carry
+their own independently owned body inventory; a correlation root has none.
+`SemanticQuery` clones the inventory. Predicates and pipe execution are unchanged.
+Older serialized results without `body_fields` retain existing flat-condition
+fallbacks; their global `Fields` inventory is not treated as body evidence.
+JSON-restored `Pipes` alone still do not establish pipe roles. The additive Go
+struct field can break unkeyed `ParseResult`/`SemanticQuery` literals; use keyed
+literals.
 
 Both helpers bound inspected condition, key, pipe and term-field metadata to
-4,096 items and 128 KiB of text in total; exhaustion returns no positive roles.
+4,096 items and 128 KiB of text in total, including body fields; exhaustion
+returns no positive roles.
 They inspect only shallow event-filter inventories, not recursive expression or
 subquery graphs. Nested correlations, pipes or errors inside a manually supplied
 term `Subquery` do not establish these additional event roles. Nor do term
 inventories carrying join keys or condition tags from another step, an `until`
 clause, a missing event, or a pipe. Caller-supplied
-inventories are metadata, not authenticated query evidence.
+inventories are metadata, not authenticated query evidence. Single-event body
+inventories are ignored on correlations, join-key/error results, or contradictory
+sequence/until/missing condition tags and impossible pipe stage indexes.
 
 `ClassifyFieldUsage` includes exact, case-sensitive references in each condition's
 `CoFields`, including secondary operands of functions and arithmetic. Standalone
