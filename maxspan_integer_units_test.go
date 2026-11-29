@@ -2,7 +2,9 @@ package eql
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
+	"unicode"
 )
 
 // Integer unit projections must not pass through float64. These expectations
@@ -84,7 +86,14 @@ func TestMaxSpanIntegerUnitsExact(t *testing.T) {
 			query := "sequence with maxspan=" + tc.span + " [process where true] [network where true]"
 			extracted := ExtractConditions(query)
 			analyzed := AnalyzeQuery(query)
-			if len(extracted.Errors) != 0 || len(analyzed.Errors) != 0 || extracted.Sequence == nil || analyzed.Sequence == nil {
+			// Decimal/exponent projections remain inspectable with a semantic
+			// diagnostic; conversion compatibility is independent of validity.
+			number := strings.TrimRightFunc(tc.span, unicode.IsLetter)
+			wantErrors := 0
+			if strings.ContainsAny(number, ".eE") {
+				wantErrors = 1
+			}
+			if len(extracted.Errors) != wantErrors || len(analyzed.Errors) != wantErrors || extracted.Sequence == nil || analyzed.Sequence == nil {
 				t.Fatalf("public parse: %+v / %+v", extracted, analyzed)
 			}
 			if extracted.Sequence.MaxSpan != tc.span || analyzed.Sequence.MaxSpan != tc.span || extracted.Sequence.MaxSpanMS != tc.want || analyzed.Sequence.MaxSpanMS != tc.want {
