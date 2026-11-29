@@ -236,7 +236,7 @@ func (e *EventQuery) render(b *strings.Builder) {
 }
 
 func renderCategory(b *strings.Builder, cat string) {
-	if isPlainIdent(cat) && keywords[strings.ToLower(cat)] == 0 {
+	if _, reserved := keywordType(cat); isPlainIdent(cat) && !reserved {
 		b.WriteString(cat)
 		return
 	}
@@ -510,7 +510,7 @@ func isBareFieldIdent(s string) bool {
 	if !isPlainIdent(s) {
 		return false
 	}
-	_, reserved := keywords[strings.ToLower(s)]
+	_, reserved := keywordType(s)
 	return !reserved
 }
 

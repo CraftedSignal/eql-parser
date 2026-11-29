@@ -284,7 +284,7 @@ func (l *lexer) lexIdent(start, startLine, startCol int) {
 	// regex~) or function name (endsWith~).
 	hasTilde := l.pos < len(l.input) && l.input[l.pos] == '~'
 
-	if typ, ok := keywords[lower]; ok {
+	if typ, ok := keywordType(word); ok {
 		if hasTilde {
 			switch typ {
 			case TokenIn:
