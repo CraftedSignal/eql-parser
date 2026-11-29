@@ -88,6 +88,21 @@ Absent or explicit `runs=1` retains the existing `Until.Runs=0` convention.
 The AST remains unchanged; malformed/unknown modifiers keep existing errors.
 Queries with existing parse errors retain their prior partial term structure.
 
+For correlations, `ParseResult.Expression` retains its existing filter-pipe
+projection (and is absent without filters); term trees live in `Sequence`.
+`SemanticQuery.Expression` combines the positive term trees with every filter
+pipe tree, preserving each term's Boolean grouping. Missing-event and final
+`until` trees remain in `Sequence` and are excluded from that root.
+
+Filter leaves of all kinds (condition, scalar, and value) carry `PipeStage`, the
+1-based index in ordered `Pipes`; zero means a body predicate. Conditions also
+retain their existing `Condition.PipeStage`. A filter after `head`, `unique`, or
+`count` operates on that pipe's output. The combined root is a cross-stage
+predicate projection, **not an executable pre-pipe event predicate**. Consumers
+must honor ordered `Pipes` and leaf stages; moving downstream filters before a
+limit, deduplication, or aggregation can change results. See the upstream
+[pipe guide](https://github.com/endgameinc/eql/blob/master/docs/query-guide/pipes.rst).
+
 The semantic root projects positive terms' predicates. `Steps[].Runs` retains
 correlation multiplicity; the Boolean tree alone does not express repetitions,
 ordering, absence or expiration. This metadata does not execute EQL or certify
@@ -251,22 +266,21 @@ not support them. Parser acceptance alone does not establish service support.
 
 ## Sigma interoperability
 
-A bidirectional Sigma ↔ EQL translator ships in `cmd/generated-corpus` (kept
-out of the dependency-free core, matching the sibling parsers). Correctness is
-enforced by a round-trip corpus: translating a rule to the other dialect and
-re-parsing it must reproduce the same set of conditions under a shared
-canonical vocabulary. Across the SigmaHQ and real EQL corpora, **every
-field-translatable rule round-trips with zero condition loss in both
-directions** — constructs with no faithful cross-dialect form
-(EQL sequences, Sigma free-text keywords, escaped wildcards, unicode-obfuscation
-values) are explicitly classified, never silently mistranslated. Regenerate
-with `make sigma-corpus`.
+Offline Sigma ↔ EQL corpus tooling lives in `cmd/generated-corpus`, outside
+the dependency-free core. `make sigma-corpus` and `make rules-corpus` exercise
+translation and structural round-trip checks under a shared canonical
+vocabulary. Shape equality is a regression check, not proof of equivalent
+live-backend behavior.
 
-Separate Sigma ↔ EQL translation checks combine rules from real repositories
-and the CraftedSignal library with generated complex cases, then verify
-parse → translate → round-trip fidelity for every field-translatable rule.
-These are differential and stress checks, not a substitute for the real EQL
-detection-rule corpus. Build with `make rules-corpus`.
+The Sigma token path supports escaped literal wildcards and Unicode literals
+with independent language fixtures. Unsupported authored regex, binary operands,
+and nonrepresentable rule or pipeline constructs are explicitly excluded with
+reasons. EQL correlations and Sigma free-text searches do not have a general
+faithful translation in this tooling. See
+[the supported contract and exclusions](cmd/generated-corpus/WILDCARD_TRANSLATION.md)
+for details, including optional pinned Java/Lucene native checks and backend
+limitations. These checks complement the real EQL rule corpus; they do not
+execute queries against a live backend.
 
 ## Testing
 
