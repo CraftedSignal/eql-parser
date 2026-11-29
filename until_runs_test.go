@@ -174,10 +174,8 @@ func TestUntilRunsUnrecognizedAndInvalidGuards(t *testing.T) {
 	}
 	for _, query := range []string{
 		`join [process where process.name == "start"] [file where file.name == "out"] until [process where event.type == "stop"] with runs=2`,
-		`sequence with maxspan=1s [process where true] [file where true] until ![process where event.type == "stop"] with runs=2`,
 	} {
-		// Characterize the existing non-sequence/missing carrier without
-		// claiming vendor validity or changing its parse diagnostics.
+		// Runs are only supported on sequence terms.
 		p := ExtractConditions(query)
 		if p.Sequence == nil || len(p.Sequence.Steps) != 2 || p.Sequence.Until == nil || p.Sequence.Until.Runs != 0 {
 			t.Fatalf("excluded context normalized: %+v", p)

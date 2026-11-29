@@ -330,8 +330,9 @@ func (ex *extractor) extractSequence(s *Sequence) {
 	if s.Until != nil {
 		untilRuns := 0 // Preserve the existing absent/explicit-one convention.
 		// Elastic expands repeated terms before taking the final term as until.
-		// Keep positive repetition compact, without mutating the authored AST.
-		if len(ex.res.Errors) == 0 && s.Kind == KindSequence && !s.Until.Missing &&
+		// Keep repetition compact, without mutating the authored AST. The
+		// repeated copy retains its missing-event role when UNTIL is missing.
+		if len(ex.res.Errors) == 0 && s.Kind == KindSequence &&
 			s.Until.Query != nil && s.Until.Runs >= 2 && s.Until.Runs <= 100 {
 			ex.budget.check(len(s.Until.WithKey))
 			if strings.EqualFold(s.Until.WithKey, "runs") {
