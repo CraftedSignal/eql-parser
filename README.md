@@ -296,6 +296,13 @@ counted as real-world query coverage. The real-rule coverage includes
 sequences, joins, samples, predicates, typed values, nested expressions,
 correlation clauses, functions, and pipes.
 
+`head` and `tail` accept constant integer arithmetic whose folded value is
+between 0 and 2147483647, including parentheses and unary signs. Folding follows
+Elasticsearch's integer widths: intermediate overflow and division by zero are
+errors, and decimal/exponent values retain their noninteger type. The authored
+argument remains in the AST and `Pipes.Args`; validation does not rewrite it.
+Fields, calls and other nonconstant arguments remain invalid for these pipes.
+
 ## Dialect notes
 
 The canonical dialect is **modern Elasticsearch EQL**. Legacy Endgame syntax is

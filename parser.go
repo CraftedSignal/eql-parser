@@ -720,9 +720,8 @@ func (p *parser) validatePipe(nameTok Token, pipe *Pipe) {
 			p.errorAt(nameTok, "pipe %q expects exactly one argument", pipe.Name)
 			return
 		}
-		lit, ok := pipe.Args[0].(*Literal)
-		if !ok || lit.Kind != LitNumber || strings.ContainsAny(lit.Text, ".eE") {
-			p.errorAt(nameTok, "pipe %q expects an integer argument", pipe.Name)
+		if !validPipeInteger(pipe.Args[0], p.budget) {
+			p.errorAt(nameTok, "pipe %q expects an integer argument in range 0..2147483647", pipe.Name)
 		}
 	case "count":
 		// Endgame allowed `count field...`; zero or more args.
