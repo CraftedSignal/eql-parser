@@ -302,6 +302,13 @@ real-world rule corpora mix both. The parser reports semantic problems
 comparison chaining, unknown pipes) in `ParseResult.Errors` while still
 extracting everything it can — extraction is best-effort by design.
 
+Samples report errors for pipes and repeated join-key names within each term's
+combined global and local `by` keys, matching Elasticsearch. Names compare
+case-sensitively after decoding identifier quotes; `?host.id` and `host.id`
+name the same key. Reusing a key across different sample terms is valid.
+The AST, conditions, keys and pipe metadata remain available for inspection
+even when these diagnostics are present.
+
 ## Limitations
 
 - EQL functions are recognized structurally; their return types are not
