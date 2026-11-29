@@ -22,9 +22,13 @@ type SemanticQuery struct {
 	Errors           []string            `json:"errors,omitempty"`
 }
 
-// SemanticExpression preserves boolean grouping while pointing directly at
+// SemanticExpression preserves cross-stage predicate grouping, not pipeline
+// execution. PipeStage on leaves identifies ordered downstream filter stages.
+// It points directly at
 // semantic conditions instead of parser-internal condition indexes.
 type SemanticExpression struct {
+	// PipeStage is the 1-based ordered pipe index on filter leaves; zero is a body predicate.
+	PipeStage int                   `json:"pipe_stage,omitempty"`
 	Operator  BooleanOperator       `json:"operator"`
 	Condition *Condition            `json:"condition,omitempty"`
 	Children  []*SemanticExpression `json:"children,omitempty"`
@@ -108,8 +112,9 @@ func semanticFromExtractionWithBudget(result *ParseResult, budget *parseBudget) 
 		Errors:           cloneSemanticStringsWithBudget(result.Errors, budget),
 	}
 	semantic.Expression = semanticExpressionFromParseExpressionWithBudget(result.Expression, semantic.Conditions, budget)
-	if semantic.Expression == nil && semantic.Sequence != nil {
-		semantic.Expression = semanticSequenceExpressionWithBudget(semantic.Sequence, budget)
+	if semantic.Sequence != nil {
+		budget.node()
+		semantic.Expression = combineSemanticExpressions(BooleanAnd, semanticSequenceExpressionWithBudget(semantic.Sequence, budget), semantic.Expression)
 	} else if semantic.Expression == nil && !result.astExpression {
 		semantic.Expression = semanticExpressionFromConditionsWithBudget(semantic.Conditions, budget)
 	}
@@ -132,6 +137,7 @@ func semanticExpressionFromParseExpressionWithBudget(expression *ConditionExpres
 		}
 		condition := cloneConditionWithBudget(conditions[expression.ConditionIndex], budget)
 		return &SemanticExpression{
+			PipeStage: expression.PipeStage,
 			Operator:  BooleanCondition,
 			Condition: &condition,
 		}
@@ -141,14 +147,14 @@ func semanticExpressionFromParseExpressionWithBudget(expression *ConditionExpres
 		}
 		budget.addOutput(len(expression.Scalar.Syntax))
 		scalar := *expression.Scalar
-		return &SemanticExpression{Operator: BooleanScalar, Scalar: &scalar}
+		return &SemanticExpression{PipeStage: expression.PipeStage, Operator: BooleanScalar, Scalar: &scalar}
 	case BooleanValue:
 		if expression.Value == nil || expression.Scalar != nil || len(expression.Children) != 0 || expression.ConditionIndex != 0 {
 			valueExpressionFailure("invalid Boolean value leaf")
 		}
-		return &SemanticExpression{Operator: BooleanValue, Value: cloneValuePredicate(expression.Value, budget)}
+		return &SemanticExpression{PipeStage: expression.PipeStage, Operator: BooleanValue, Value: cloneValuePredicate(expression.Value, budget)}
 	case BooleanAnd, BooleanOr:
-		converted := &SemanticExpression{Operator: expression.Operator}
+		converted := &SemanticExpression{PipeStage: expression.PipeStage, Operator: expression.Operator}
 		for _, child := range expression.Children {
 			budget.check(1)
 			childExpression := semanticExpressionFromParseExpressionWithBudget(child, conditions, budget)
@@ -232,7 +238,7 @@ func semanticStepExpressionWithBudget(expression *SemanticExpression, step int, 
 	if expression == nil {
 		return nil
 	}
-	copied := &SemanticExpression{Operator: expression.Operator}
+	copied := &SemanticExpression{PipeStage: expression.PipeStage, Operator: expression.Operator}
 	if expression.Condition != nil {
 		condition := cloneConditionWithBudget(*expression.Condition, budget)
 		condition.SequenceStep = step

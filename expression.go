@@ -25,9 +25,13 @@ type ScalarPredicate struct {
 	Negated bool   `json:"negated,omitempty"`
 }
 
-// ConditionExpression preserves the complete event-filter boolean predicate.
+// ConditionExpression preserves an event/filter Boolean projection. For a
+// correlation, the root contains filter pipes only; Sequence owns term trees.
+// Pipe stages must be honored rather than treating this as a pre-pipe predicate.
 // ConditionIndex references ParseResult.Conditions.
 type ConditionExpression struct {
+	// PipeStage is the 1-based ordered pipe index on filter leaves; zero is a body predicate.
+	PipeStage      int                    `json:"pipe_stage,omitempty"`
 	Operator       BooleanOperator        `json:"operator"`
 	ConditionIndex int                    `json:"condition_index"`
 	Children       []*ConditionExpression `json:"children,omitempty"`
@@ -58,6 +62,7 @@ type eqlExpressionBuilder struct {
 	budget     *parseBudget
 	conditions []Condition
 	next       int
+	pipeStage  int
 	leaves     map[Expr]conditionRange
 }
 
@@ -66,7 +71,8 @@ func (b *eqlExpressionBuilder) query(query *Query) *ConditionExpression {
 	if eventQuery, ok := query.Body.(*EventQuery); ok {
 		expression = b.eventQuery(eventQuery)
 	}
-	for _, pipe := range query.Pipes {
+	for i, pipe := range query.Pipes {
+		b.pipeStage = i + 1
 		if pipe == nil || pipe.Name != "filter" {
 			continue
 		}
@@ -108,7 +114,7 @@ func (b *eqlExpressionBuilder) expr(expr Expr, negated bool) *ConditionExpressio
 	}
 	if valuePredicateAtom(atom, b.budget) {
 		b.budget.node()
-		return &ConditionExpression{Operator: BooleanValue, Value: &ValuePredicate{Expression: valueExpressionFromAST(expr, b.budget), Negated: negated}}
+		return &ConditionExpression{PipeStage: b.pipeStage, Operator: BooleanValue, Value: &ValuePredicate{Expression: valueExpressionFromAST(expr, b.budget), Negated: negated}}
 	}
 	// Extraction records all emissions from each AST atom. A scalar may consume
 	// flat best-effort conditions, but those indexes are never semantic leaves.
@@ -119,7 +125,7 @@ func (b *eqlExpressionBuilder) expr(expr Expr, negated bool) *ConditionExpressio
 				span, ok = b.leaves[expr]
 			}
 			if ok && span.end == span.start+1 {
-				return &ConditionExpression{Operator: BooleanCondition, ConditionIndex: span.start}
+				return &ConditionExpression{PipeStage: b.pipeStage, Operator: BooleanCondition, ConditionIndex: span.start}
 			}
 		} else {
 			return b.condition()
@@ -131,7 +137,7 @@ func (b *eqlExpressionBuilder) expr(expr Expr, negated bool) *ConditionExpressio
 	syntax := canonicalExprWithBudget(atom, b.budget)
 	b.budget.addOutputExact(jsonTextBound(syntax, b.budget))
 	b.budget.node()
-	return &ConditionExpression{Operator: BooleanScalar, Scalar: &ScalarPredicate{Syntax: syntax, Negated: negated}}
+	return &ConditionExpression{PipeStage: b.pipeStage, Operator: BooleanScalar, Scalar: &ScalarPredicate{Syntax: syntax, Negated: negated}}
 }
 
 // Only atoms faithfully represented by a Condition are executable condition
@@ -200,7 +206,7 @@ func (b *eqlExpressionBuilder) condition() *ConditionExpression {
 	}
 	index := b.next
 	b.next++
-	return &ConditionExpression{Operator: BooleanCondition, ConditionIndex: index}
+	return &ConditionExpression{PipeStage: b.pipeStage, Operator: BooleanCondition, ConditionIndex: index}
 }
 
 func remapConditionExpression(expression *ConditionExpression, indexMap []int) *ConditionExpression {
@@ -232,6 +238,8 @@ func (r *conditionExpressionRemapper) identity(expression *ConditionExpression) 
 	key.WriteString(string(expression.Operator))
 	key.WriteByte(':')
 	key.WriteString(strconv.Itoa(expression.ConditionIndex))
+	key.WriteByte(':')
+	key.WriteString(strconv.Itoa(expression.PipeStage))
 	for _, child := range expression.Children {
 		r.budget.check(1)
 		key.WriteByte(',')
@@ -257,7 +265,7 @@ func (r *conditionExpressionRemapper) remap(expression *ConditionExpression) *Co
 		if len(r.indexMap) == 0 {
 			// A zero/one-condition extraction has no merge map. Preserve its
 			// identity indexes when cloning a mixed condition/value tree.
-			return &ConditionExpression{Operator: BooleanCondition, ConditionIndex: expression.ConditionIndex}
+			return &ConditionExpression{PipeStage: expression.PipeStage, Operator: BooleanCondition, ConditionIndex: expression.ConditionIndex}
 		}
 		if expression.ConditionIndex < 0 || expression.ConditionIndex >= len(r.indexMap) {
 			return nil
@@ -266,21 +274,21 @@ func (r *conditionExpressionRemapper) remap(expression *ConditionExpression) *Co
 		if mapped < 0 {
 			return nil
 		}
-		return &ConditionExpression{Operator: BooleanCondition, ConditionIndex: mapped}
+		return &ConditionExpression{PipeStage: expression.PipeStage, Operator: BooleanCondition, ConditionIndex: mapped}
 	case BooleanScalar:
 		if expression.Scalar == nil {
 			panic(parseAbort{err: fmt.Errorf("scalar predicate has no payload")})
 		}
 		r.budget.addOutput(len(expression.Scalar.Syntax))
 		scalar := *expression.Scalar
-		return &ConditionExpression{Operator: BooleanScalar, Scalar: &scalar}
+		return &ConditionExpression{PipeStage: expression.PipeStage, Operator: BooleanScalar, Scalar: &scalar}
 	case BooleanValue:
 		if expression.Value == nil || expression.Scalar != nil || len(expression.Children) != 0 || expression.ConditionIndex != 0 {
 			valueExpressionFailure("invalid Boolean value leaf")
 		}
-		return &ConditionExpression{Operator: BooleanValue, Value: cloneValuePredicate(expression.Value, r.budget)}
+		return &ConditionExpression{PipeStage: expression.PipeStage, Operator: BooleanValue, Value: cloneValuePredicate(expression.Value, r.budget)}
 	case BooleanAnd, BooleanOr:
-		converted := &ConditionExpression{Operator: expression.Operator}
+		converted := &ConditionExpression{PipeStage: expression.PipeStage, Operator: expression.Operator}
 		seen := map[int]bool{}
 		appendChild := func(child *ConditionExpression) {
 			r.budget.check(1)
@@ -325,7 +333,7 @@ func equalConditionExpression(a, b *ConditionExpression) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
-	if a.Operator != b.Operator || a.ConditionIndex != b.ConditionIndex || !equalScalarPredicate(a.Scalar, b.Scalar) || !equalValuePredicate(a.Value, b.Value) || len(a.Children) != len(b.Children) {
+	if a.PipeStage != b.PipeStage || a.Operator != b.Operator || a.ConditionIndex != b.ConditionIndex || !equalScalarPredicate(a.Scalar, b.Scalar) || !equalValuePredicate(a.Value, b.Value) || len(a.Children) != len(b.Children) {
 		return false
 	}
 	for i := range a.Children {
