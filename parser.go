@@ -511,9 +511,6 @@ func (p *parser) parseSequenceStep(kind SequenceKind) *SequenceStep {
 		if strings.EqualFold(keyTok.Value, "runs") && (n < 1 || n > 100) {
 			p.errorAt(numTok, "runs value must be between 1 and 100")
 		}
-		if st.Missing {
-			p.errorAt(keyTok, "missing events do not support 'with runs'")
-		}
 	}
 	return st
 }
