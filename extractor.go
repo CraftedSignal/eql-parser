@@ -1336,19 +1336,11 @@ var complexOperators = map[string]bool{
 	"startsWith": true, "endsWith": true, "stringContains": true,
 }
 
-// HasComplexWhereConditions reports whether any extracted condition uses a
-// pattern/list/function operator rather than plain comparison. Mirrors the
-// sibling helper.
+// HasComplexWhereConditions detects pattern/list/function predicates in complete
+// expressions and legacy conditions/filter pipes. Unvalidated, malformed or
+// over-budget metadata is conservatively complex; nil/empty results are not.
 func HasComplexWhereConditions(r *ParseResult) bool {
-	if r == nil {
-		return false
-	}
-	for _, c := range r.Conditions {
-		if complexOperators[c.Operator] || c.Function != "" || len(c.Alternatives) > 0 {
-			return true
-		}
-	}
-	return false
+	return hasComplexPredicates(r)
 }
 
 // HasUnmappedComputedFields reports whether the query defines computed fields
@@ -1369,44 +1361,14 @@ var eventCodeFields = map[string]bool{
 // GetEventTypeFromConditions derives a canonical event-type string (e.g.
 // "windows_4688", "sysmon_1") from an event-code condition, so EQL rules
 // classify identically to the Sigma/SPL/KQL rules for the same telemetry.
-// Returns "" when the query carries no recognizable event code. Negated
-// conditions are skipped: they exclude events rather than name their type.
+// It retains the first non-negated code/list value heuristic, not a proof of
+// one event type for all matching rows. Only positive literal/glob/list hints
+// on canonical provider fields select Sysmon; regex/field-valued hints do not.
+// Provider evidence must match the selected code's event/pipe/lineage scope.
+// The code aliases remain case-insensitive for legacy metadata compatibility.
+// Bounded inference returns "" when no code is found or its budget is exceeded.
 func GetEventTypeFromConditions(r *ParseResult) string {
-	if r == nil {
-		return ""
-	}
-	code := ""
-	sysmon := false
-	for _, c := range r.Conditions {
-		if c.Negated {
-			continue
-		}
-		lf := strings.ToLower(c.Field)
-		if eventCodeFields[lf] && code == "" {
-			switch c.Operator {
-			case "==", ":", "in", "=":
-				if c.Value != "" {
-					code = c.Value
-				}
-			}
-		}
-		if strings.Contains(strings.ToLower(c.Value), "sysmon") {
-			sysmon = true
-		}
-		switch lf {
-		case "event.provider", "winlog.provider_name", "provider", "event.module":
-			if strings.Contains(strings.ToLower(c.Value), "sysmon") {
-				sysmon = true
-			}
-		}
-	}
-	if code == "" {
-		return ""
-	}
-	if sysmon {
-		return "sysmon_" + code
-	}
-	return "windows_" + code
+	return eventTypeHeuristic(r)
 }
 
 // GroupByFields returns the query's correlation keys (the `by` clause fields),
