@@ -18,6 +18,7 @@ type SemanticQuery struct {
 	Pipes            []PipeInfo          `json:"pipes,omitempty"`
 	Commands         []string            `json:"commands,omitempty"`
 	Fields           []string            `json:"fields,omitempty"`
+	BodyFields       []string            `json:"body_fields,omitempty"`
 	JoinKeys         []string            `json:"join_keys,omitempty"`
 	Errors           []string            `json:"errors,omitempty"`
 }
@@ -108,6 +109,7 @@ func semanticFromExtractionWithBudget(result *ParseResult, budget *parseBudget) 
 		Pipes:            cloneSemanticPipesWithBudget(result.Pipes, budget),
 		Commands:         cloneSemanticStringsWithBudget(result.Commands, budget),
 		Fields:           cloneSemanticStringsWithBudget(result.Fields, budget),
+		BodyFields:       cloneSemanticStringsWithBudget(result.BodyFields, budget),
 		JoinKeys:         cloneSemanticStringsWithBudget(result.JoinKeys, budget),
 		Errors:           cloneSemanticStringsWithBudget(result.Errors, budget),
 	}
