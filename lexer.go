@@ -532,29 +532,46 @@ func (l *lexer) lexEscape(val *strings.Builder) {
 	case '\'':
 		val.WriteByte('\'')
 	case 'u':
-		// Modern EQL unicode escape: \u{2-8 hex digits} (accept 1-8).
+		// Modern EQL Unicode escapes require 2-8 hex digits. Scan through
+		// the full payload under the shared lexer budget so overlong escapes
+		// cannot bypass cancellation or work limits.
 		if l.peek(1) == '{' {
-			end := l.pos + 2
-			hexStart := end
-			for end < len(l.input) && end-hexStart <= 8 && isHexDigit(l.input[end]) {
-				end++
+			escapeStart := l.pos - 1 // Include the backslash for malformed recovery.
+			l.advance()              // u
+			l.advance()              // {
+			hexStart := l.pos
+			for l.pos < len(l.input) && isHexDigit(l.input[l.pos]) {
+				l.advance()
 			}
-			if end < len(l.input) && l.input[end] == '}' && end > hexStart {
+			hexEnd := l.pos
+			if l.pos < len(l.input) && l.input[l.pos] == '}' {
+				payload := l.input[hexStart:hexEnd]
+				l.advance() // }
+				if len(payload) < 2 || len(payload) > 8 {
+					l.errorf(escapeLine, escapeCol, "invalid Unicode character code %q", payload)
+					// Keep the authored escape intact in a partial result. Replacing
+					// an invalid-width payload with a decoded rune (or U+FFFD) would
+					// make an invalid operand look like a precise string value.
+					val.WriteString(l.input[escapeStart:l.pos])
+					return
+				}
 				var cp rune
-				for _, h := range []byte(l.input[hexStart:end]) {
-					cp = cp*16 + rune(hexValue(h))
+				for i := 0; i < len(payload); i++ {
+					l.budget.check(1)
+					cp = cp*16 + rune(hexValue(payload[i]))
 				}
 				if utf8.ValidRune(cp) {
 					val.WriteRune(cp)
 				} else {
-					l.errorf(escapeLine, escapeCol, "invalid Unicode character code %q", l.input[hexStart:end])
+					l.errorf(escapeLine, escapeCol, "invalid Unicode character code %q", payload)
 					val.WriteRune(utf8.RuneError)
-				}
-				for l.pos <= end {
-					l.advance()
 				}
 				return
 			}
+			// Not a complete braced sequence. Retain the consumed source text
+			// literally, then let the string lexer process the remaining bytes.
+			val.WriteString(l.input[escapeStart:l.pos])
+			return
 		}
 		// Not a valid \u{...} sequence: keep literally.
 		val.WriteByte('\\')
