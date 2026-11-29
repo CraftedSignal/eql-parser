@@ -1,6 +1,9 @@
 package eql
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // TokenType identifies the lexical class of a token.
 type TokenType int
@@ -125,8 +128,8 @@ func (t TokenType) String() string {
 }
 
 // keywords maps lowercase keyword text to its token type. EQL keywords are
-// lowercase; the lexer matches case-insensitively for robustness against
-// hand-edited content and records the original spelling in Token.Text.
+// lowercase; operator aliases match case-insensitively for robustness against
+// hand-edited content. Literal spellings remain exact to preserve field names.
 var keywords = map[string]TokenType{
 	"and":      TokenAnd,
 	"or":       TokenOr,
@@ -147,6 +150,17 @@ var keywords = map[string]TokenType{
 	"true":     TokenTrue,
 	"false":    TokenFalse,
 	"null":     TokenNull,
+}
+
+// keywordType keeps literal identity separate from tolerant operator aliases.
+// Elastic's lexer recognizes only lowercase true, false and null literals.
+func keywordType(word string) (TokenType, bool) {
+	lower := strings.ToLower(word)
+	typ, ok := keywords[lower]
+	if (typ == TokenTrue || typ == TokenFalse || typ == TokenNull) && word != lower {
+		return TokenIdent, false
+	}
+	return typ, ok
 }
 
 // Token is a single lexical unit with position information.

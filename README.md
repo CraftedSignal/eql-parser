@@ -39,6 +39,11 @@ fuzzed and mutated inputs.
 - **Input normalization**: smart quotes, zero-width characters, markdown code
   fences, and JSON-escaped newlines from copy-pasted or extracted rules.
 
+Literal spellings `true`, `false`, and `null` are case-sensitive, as in Elastic EQL.
+Other spellings such as `TRUE` or `Null` name fields; backticks can also quote
+literal-named fields. The parser retains case-insensitive operator aliases such
+as `WHERE`, `AND`, and `NOT` for legacy input.
+
 ## Installation
 
 ```bash
