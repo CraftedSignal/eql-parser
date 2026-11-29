@@ -297,6 +297,34 @@ func (p *parser) extraUntilPositiveTerms(s *Sequence) int {
 	return until.Runs - 1
 }
 
+// Elastic applies its sequence cap after expanding runs and before removing
+// the final UNTIL query. Count without expansion and stop at the limit, so
+// neither large authored input nor repetition can overflow the counter.
+func (p *parser) sequenceQueriesExceedLimit(s *Sequence, limit int) bool {
+	count := 0
+	add := func(step *SequenceStep) bool {
+		p.budget.check(1)
+		if step == nil {
+			return false
+		}
+		runs := 1
+		if step.Runs >= 1 && step.Runs <= 100 && strings.EqualFold(step.WithKey, "runs") {
+			runs = step.Runs
+		}
+		if runs > limit-count {
+			return true
+		}
+		count += runs
+		return false
+	}
+	for _, step := range s.Steps {
+		if add(step) {
+			return true
+		}
+	}
+	return add(s.Until)
+}
+
 func (p *parser) validateSequence(s *Sequence) {
 	positive := 0
 	missing := 0
@@ -309,6 +337,9 @@ func (p *parser) validateSequence(s *Sequence) {
 	}
 	switch s.Kind {
 	case KindSequence:
+		if p.sequenceQueriesExceedLimit(s, 256) {
+			p.addError("sequence cannot contain more than 256 queries")
+		}
 		// A single step repeated with `with runs=N` (N>=2) is a valid
 		// multi-event sequence — the term matches N consecutive times.
 		singleWithRuns := len(s.Steps) == 1 && s.Steps[0].Runs >= 2
@@ -332,6 +363,9 @@ func (p *parser) validateSequence(s *Sequence) {
 			p.addError("join requires at least two events")
 		}
 	case KindSample:
+		if len(s.Steps) > 5 {
+			p.addError("sample cannot contain more than 5 queries")
+		}
 		if len(s.Steps) < 2 {
 			p.addError("sample requires at least two events")
 		}
