@@ -416,7 +416,7 @@ func TestExtractSequenceFull(t *testing.T) {
 	q := `sequence by host.id with maxspan=30s
 	  [process where process.name == "cmd.exe"] by process.pid
 	  [network where destination.port == 445] by process.pid
-	until [process where event.type == "end"]`
+	until [process where event.type == "end"] by process.pid`
 	res := ExtractConditions(q)
 	requireNoErrors(t, res)
 

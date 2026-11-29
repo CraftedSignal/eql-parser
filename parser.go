@@ -349,7 +349,11 @@ func (p *parser) validateSequence(s *Sequence) {
 		}
 	}
 
-	// Join-key arity must be consistent across steps.
+	// Join-key arity must be consistent across all terms, including until.
+	// Repetition changes event cardinality, never the number of keys per term.
+	if len(s.Steps) > 0 && s.Until != nil && len(s.Steps[0].By) != len(s.Until.By) {
+		p.addError(fmt.Sprintf("inconsistent join key count across %s events (until)", s.Kind))
+	}
 	if len(s.Steps) > 1 {
 		first := len(s.By) + len(s.Steps[0].By)
 		for _, st := range s.Steps[1:] {
