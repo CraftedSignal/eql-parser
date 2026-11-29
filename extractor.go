@@ -1386,6 +1386,9 @@ func (r *ParseResult) GroupByFields() []string {
 // JSON-restored Pipes alone do not establish roles.
 func ClassifyFieldUsage(r *ParseResult, field string) FieldUsage {
 	var u FieldUsage
+	if r == nil || field == "" || !fieldUsageWithinBudget(r, field) {
+		return u
+	}
 	for _, k := range r.JoinKeys {
 		if k == field {
 			u.IsJoinKey = true
@@ -1394,7 +1397,7 @@ func ClassifyFieldUsage(r *ParseResult, field string) FieldUsage {
 	}
 	stepSeen := map[int]struct{}{}
 	for _, c := range r.Conditions {
-		if c.Field != field && (!c.ValueIsField || c.Value != field) {
+		if c.Field != field && (!c.ValueIsField || c.Value != field) && !contains(c.CoFields, field) {
 			continue
 		}
 		if c.PipeStage > 0 {

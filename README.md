@@ -294,6 +294,20 @@ Parsing is intentionally permissive: field-to-field comparisons such as
 `x == y` can be represented locally, although modern Elasticsearch EQL does
 not support them. Parser acceptance alone does not establish service support.
 
+`ClassifyFieldUsage` includes exact, case-sensitive references in each condition's
+`CoFields`, including secondary operands of functions and arithmetic. Pipe-filter
+roles take precedence over `until`, which takes precedence over sequence-step
+roles; repeated step references are reported once in first-seen order. Negated
+predicates still reference their fields. Existing non-filter pipe roles require
+trusted extraction metadata; serialized pipe descriptors alone do not establish
+those roles. The helper does not traverse operand or expression graphs.
+
+For nil results, empty field names, or metadata exceeding its shared limit of
+4,096 inspected items or 128 KiB of inspected text, it returns an empty usage.
+That conservative result is not proof that the field is absent. Limits include
+flat conditions, secondary fields, join keys, and public/private pipe metadata.
+
+
 ## Sigma interoperability
 
 Offline Sigma ↔ EQL corpus tooling lives in `cmd/generated-corpus`, outside
