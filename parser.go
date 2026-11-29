@@ -181,6 +181,9 @@ func (p *parser) parseStatement() *Query {
 		q.Body = p.parseEventQuery(false)
 	}
 	q.Pipes = p.parsePipes()
+	if sequence, ok := q.Body.(*Sequence); ok && sequence.Kind == KindSample && len(q.Pipes) > 0 {
+		p.addError("samples do not support pipes")
+	}
 	if p.tooDeep {
 		// Deep-nesting bailout: discard the remainder.
 		p.pos = len(p.toks) - 1
@@ -363,6 +366,7 @@ func (p *parser) validateSequence(s *Sequence) {
 			p.addError("join requires at least two events")
 		}
 	case KindSample:
+		p.validateSampleJoinKeys(s)
 		if len(s.Steps) > 5 {
 			p.addError("sample cannot contain more than 5 queries")
 		}
@@ -395,6 +399,54 @@ func (p *parser) validateSequence(s *Sequence) {
 				p.addError(fmt.Sprintf("inconsistent join key count across %s events", s.Kind))
 				break
 			}
+		}
+	}
+}
+
+// validateSampleJoinKeys follows Elastic's per-term attribute-name check.
+// Global and local keys share one namespace; optionality and quoting do not
+// change an attribute name, but case does. Reuse of a key across terms is valid.
+func (p *parser) validateSampleJoinKeys(s *Sequence) {
+	global := make(map[string]bool)
+	name := func(e Expr) (string, bool) {
+		p.budget.check(1)
+		field, ok := unwrap(e).(*Field)
+		// Legacy expression keys retain their existing contract.
+		if !ok {
+			return "", false
+		}
+		bound := 0
+		for _, segment := range field.Path {
+			p.budget.check(1 + len(segment.Name))
+			bound += len(segment.Name) + 32 // Separator or decimal index.
+		}
+		p.budget.reserveRenderBytes(bound)
+		return field.Name(), true
+	}
+	for _, key := range s.By {
+		n, ok := name(key)
+		if !ok {
+			continue
+		}
+		if global[n] {
+			p.addError("duplicate sample join key")
+			return
+		}
+		global[n] = true
+	}
+	for _, step := range s.Steps {
+		p.budget.check(1)
+		local := make(map[string]bool)
+		for _, key := range step.By {
+			n, ok := name(key)
+			if !ok {
+				continue
+			}
+			if global[n] || local[n] {
+				p.addError("duplicate sample join key")
+				return
+			}
+			local[n] = true
 		}
 	}
 }
