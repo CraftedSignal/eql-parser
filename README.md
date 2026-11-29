@@ -168,8 +168,38 @@ fmt.Println(q.String()) // canonical re-rendering (round-trips)
 | `ClassifyFieldProvenance(result, field) FieldProvenance` | Field role as a `main`/`joined`/`join_key`/`ambiguous` string (sibling-parser vocabulary). |
 | `DeduplicateConditions(conditions) []Condition` | Remove exact-duplicate conditions, preserving context. |
 | `IsStatisticalQuery(result) bool` | Query aggregates/correlates (count/unique pipe, or sequence/sample). |
-| `HasComplexWhereConditions(result) bool` | Any pattern/list/function operator is used. |
-| `GetEventTypeFromConditions(result) string` | Canonical event type (e.g. `windows_4688`) from an event-code condition. |
+| `HasComplexWhereConditions(result) bool` | Pattern/list/function predicates, including either operand and scalar/value expressions; uncertain metadata is conservatively complex. |
+| `GetEventTypeFromConditions(result) string` | Scope-aware first-event-code heuristic (e.g. `windows_4688`); not a proof of a unique event type. |
+
+The complexity helper inspects complete event predicates, correlation terms (including
+missing/until terms), and legacy `filter` pipe arguments. It does not treat other
+pipe arguments such as `sort` as filters or execute predicates. Functions on either
+side of a comparison, nested list/pattern predicates, and opaque scalar/value
+predicates are included. Nil/empty results remain simple; extraction errors,
+malformed/shared/cyclic trees, unknown predicates, or exhausted inspection budgets
+are conservatively complex. Inspection shares one time/work budget across the
+whole result, with at most 4,096 structural items/tokens, depth 64, and 128 KiB of
+inspected text.
+
+The event-type helper preserves the historical first non-negated event-code/list
+value and case-insensitive event-code aliases. Boolean alternatives do not make
+this a unique-event classifier. A Sysmon family hint now requires a positive
+literal/glob or entirely Sysmon-valued list on the exact case-sensitive fields
+`event.provider`, `winlog.provider_name`, `provider`, or `event.module`. Negative,
+regex, computed, field-valued, or mixed-list provider predicates do not supply a
+hint; unrelated text such as `process.name == "Sysmon.exe"` does not either.
+Provider evidence must match the selected code's pipe stage, sequence step,
+missing/until status, event category, and relationship lineage. This deliberately
+omits hints across stages even where a backend might preserve event identity.
+Malformed provider operands supply no hint; exhausted inspection budgets return an empty type. These helpers do not
+change extraction, ordered pipe execution, or Boolean query semantics.
+
+The field distinction follows the [ECS event provider definition](https://www.elastic.co/docs/reference/ecs/ecs-event)
+and [process name definition](https://www.elastic.co/docs/reference/ecs/ecs-process).
+[Function expressions](https://www.elastic.co/docs/reference/query-languages/eql/eql-function-ref)
+can occur as comparison operands; legacy [filter pipes](https://github.com/endgameinc/eql/blob/master/docs/query-guide/pipes.rst)
+operate at their authored position in the pipeline.
+
 | `MaxSpanDuration(span) (int64, bool)` | Convert a `maxspan` value to milliseconds. |
 
 All-digit durations with explicit `ms`, `s`, `m`, `h`, or `d` units (including
