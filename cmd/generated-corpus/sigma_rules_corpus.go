@@ -11,9 +11,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	eql "github.com/craftedsignal/eql-parser"
 	sigma "github.com/craftedsignal/sigma-parser"
 	"gopkg.in/yaml.v3"
+
+	eql "github.com/craftedsignal/eql-parser"
 )
 
 func sha256Hex(s string) string {
@@ -155,6 +156,7 @@ type rulesCorpusStats struct {
 	fieldTrans  int // field-translatable to EQL (attempted round-trip)
 	fieldPass   int // round-tripped with zero condition loss
 	keyword     int
+	unsupported map[translateability]int
 	complex     int
 	correlation int
 }
@@ -162,7 +164,7 @@ type rulesCorpusStats struct {
 // testRulesCorpus streams the gzipped rule corpus and runs each rule through
 // sigma parse -> Sigma->EQL translate -> EQL re-parse -> canonical round-trip
 // comparison. Never panics (per-rule recovery). When eqlOut is non-empty, the
-// faithfully-translated EQL of each field-translatable rule is written there
+// structurally checked EQL of each field-translatable rule is written there
 // (gzipped JSONL) as a CI-runnable EQL corpus for the core package. Returns
 // the stats.
 func testRulesCorpus(path, eqlOut string) (rulesCorpusStats, error) {
@@ -241,6 +243,13 @@ func checkOneRule(st *rulesCorpusStats, rule string, eqlEnc *json.Encoder) {
 	case transEmpty:
 		return
 	}
+	if class != transField && class != transAggregate {
+		if st.unsupported == nil {
+			st.unsupported = map[translateability]int{}
+		}
+		st.unsupported[class]++
+		return
+	}
 
 	res := eql.ExtractConditions(eqlText)
 	if len(res.Errors) > 0 {
@@ -287,11 +296,13 @@ func runRulesCorpus(realPath, libraryDir, outPath, eqlOut string, target int, se
 		st.total, st.parseOK, st.parseEmpty, st.parseFail, st.panics)
 	fmt.Printf("translate: field=%d field_pass=%d  keyword=%d complex=%d\n",
 		st.fieldTrans, st.fieldPass, st.keyword, st.complex)
+	fmt.Println("Scope: structural parser roundtrips; token language fixtures are independent (see WILDCARD_TRANSLATION.md)")
+	reportUnsupported("Sigma->EQL", st.unsupported)
 	rate := 100.0
 	if st.fieldTrans > 0 {
 		rate = float64(st.fieldPass) * 100 / float64(st.fieldTrans)
 	}
-	fmt.Printf("Sigma->EQL round-trip pass rate: %.2f%% (%d/%d)\n", rate, st.fieldPass, st.fieldTrans)
+	fmt.Printf("Sigma->EQL structural round-trip pass rate: %.2f%% (%d/%d)\n", rate, st.fieldPass, st.fieldTrans)
 	for _, s := range ruleFailSamples {
 		fmt.Println(s)
 	}

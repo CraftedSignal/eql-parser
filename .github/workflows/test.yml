@@ -52,3 +52,38 @@ jobs:
         with:
           files: ./coverage.out
           fail_ci_if_error: false
+
+  generated-corpus:
+    name: generated-corpus
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: cmd/generated-corpus
+    env:
+      GOWORK: "off"
+      GOFLAGS: "-mod=readonly"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: cmd/generated-corpus/go.mod
+          cache: false
+
+      - name: Download and verify pinned module dependencies
+        run: |
+          go mod download
+          go mod verify
+
+      - name: Test generator with race detection
+        run: go test -race -count=1 -timeout=2m ./...
+
+      - name: Vet generator
+        run: go vet ./...
+
+      # Native Java/Lucene validation is an explicit local opt-in, documented
+      # in cmd/generated-corpus/WILDCARD_TRANSLATION.md. Ordinary tests exercise
+      # fixed language fixtures without downloading another runtime or jar.

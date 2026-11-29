@@ -5,9 +5,11 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
+
+	sigma "github.com/craftedsignal/sigma-parser"
 
 	eql "github.com/craftedsignal/eql-parser"
-	sigma "github.com/craftedsignal/sigma-parser"
 )
 
 // This file implements a bidirectional Sigma <-> EQL translator. Neither
@@ -15,11 +17,9 @@ import (
 // precedent — all translation and serialization lives here in the generator
 // command, keeping the eql-parser core dependency-free.
 //
-// Correctness is defined by faithful round-tripping: translating a rule to the
-// other dialect and re-parsing it must yield the same *set of conditions*,
-// under a shared canonical vocabulary that folds representational differences
-// (`:` vs `==`, `contains` vs `*x*`, etc.) into one form. A translation that
-// would lose or invent a condition fails.
+// Canonical comparisons below check parser/serializer structure only. They are
+// not an execution oracle. Wildcard lowering has independent language fixtures;
+// authored regexes are excluded because Sigma and EQL use different dialects.
 
 // translateability classifies how fully a rule can cross the Sigma/EQL divide.
 type translateability string
@@ -28,8 +28,12 @@ const (
 	transField     translateability = "field"       // pure field conditions — fully translatable
 	transKeyword   translateability = "keyword"     // free-text keyword search — no EQL analog
 	transAggregate translateability = "aggregation" // count()/near — partial (conditions only)
-	transComplex   translateability = "complex"     // escaped wildcards, "N of" — no faithful EQL form
-	transEmpty     translateability = "empty"       // nothing to translate
+	transComplex   translateability = "complex"     // unsupported Boolean/expression constructs
+	transRegex     translateability = "unsupported_regex_dialect"
+	transBinary    translateability = "unsupported_binary_operand"
+	transExpansion translateability = "requires_processing_pipeline"
+	transWildcard  translateability = "invalid_wildcard_tokens"
+	transEmpty     translateability = "empty" // nothing to translate
 )
 
 // canonCond is the shared canonical form both dialects fold into for
@@ -58,24 +62,20 @@ func (c canonCond) key() string {
 // so the caller never mistakes a lossy translation for a faithful one.
 func SigmaToEQL(sig *sigma.ParseResult) (query string, class translateability) {
 	if sig == nil || len(sig.Conditions) == 0 {
-		return "any where true", transEmpty
-	}
-	if hasEscapedWildcard(sig) || hasNormalizationFragileValue(sig) {
-		// Literal `\*`/`\?` have no EQL wildcard-operator form; NBSP/zero-width
-		// characters are folded away by EQL's NormalizeQuery, so rules that
-		// hinge on them (unicode-obfuscation detections) cannot round-trip
-		// faithfully and are classified rather than silently mistranslated.
-		return "any where true", transComplex
+		return "", transEmpty
 	}
 	for _, c := range sig.Conditions {
+		if reason := sigmaUnsupported(c); reason != "" {
+			return "", reason
+		}
 		if c.Field == "" || c.Operator == "keyword" {
 			// A keyword/free-text term: EQL cannot express it.
-			return "any where true", transKeyword
+			return "", transKeyword
 		}
 	}
 	where, ok := sigmaExprToEQL(sig.Expression)
 	if !ok {
-		return "any where true", transComplex
+		return "", transComplex
 	}
 	if len(sig.Commands) > 0 {
 		return "any where " + where, transAggregate
@@ -119,6 +119,20 @@ func sigmaCondToEQL(c sigma.Condition) (string, bool) {
 	if c.Field == "" || c.Operator == "keyword" {
 		return "", false
 	}
+	if sigmaUnsupported(c) != "" {
+		return "", false
+	}
+	if c.WildcardValue != nil {
+		pattern, ok := sigmaWildcardLucene(c.WildcardValue)
+		if !ok {
+			return "", false
+		}
+		leaf := regexLeaf(eqlFieldName(c.Field), []string{pattern}, !c.CaseSensitive)
+		if c.Negated {
+			leaf = "not (" + leaf + ")"
+		}
+		return leaf, true
+	}
 	field := eqlFieldName(c.Field)
 	ci := !c.CaseSensitive // Sigma matches case-insensitively unless |cased
 	values := c.Alternatives
@@ -157,6 +171,61 @@ func sigmaCondToEQL(c sigma.Condition) (string, bool) {
 		leaf = "not (" + leaf + ")"
 	}
 	return leaf, true
+}
+
+// sigmaUnsupported fails closed before emitting any part of a rule.
+func sigmaUnsupported(c sigma.Condition) translateability {
+	if c.RequiresExpansion {
+		return transExpansion
+	}
+	if c.BinaryValue != nil {
+		return transBinary
+	}
+	if c.WildcardValue != nil {
+		if _, ok := sigmaWildcardLucene(c.WildcardValue); !ok {
+			return transWildcard
+		}
+	} else if strings.EqualFold(c.Operator, "matches") {
+		return transRegex
+	}
+	return ""
+}
+
+// sigmaWildcardLucene emits only Lucene literal, any-character and repetition
+// syntax. The union explicitly includes every Java line terminator so Elastic's
+// Java Pattern script fallback and Lucene automaton agree on character width.
+// Both consume the whole value; PCRE anchors and flags
+// must not be copied. Escape optional ALL operators as well as basic operators.
+func sigmaWildcardLucene(value *sigma.WildcardOperand) (string, bool) {
+	if value == nil {
+		return "", false
+	}
+	var out strings.Builder
+	for _, token := range value.Tokens {
+		switch token.Kind {
+		case "literal":
+			if !utf8.ValidString(token.Value) {
+				return "", false
+			}
+			for _, r := range token.Value {
+				if strings.ContainsRune(`.?+*|{}[]()"\#@&<>~^$-`, r) {
+					out.WriteByte('\\')
+				}
+				out.WriteRune(r)
+			}
+		case "star", "any":
+			if token.Value != "" {
+				return "", false
+			}
+			out.WriteString("(.|\n|\r|\u0085|\u2028|\u2029)")
+			if token.Kind == "star" {
+				out.WriteByte('*')
+			}
+		default:
+			return "", false
+		}
+	}
+	return out.String(), true
 }
 
 // eqLeaf renders equality (case-insensitive `:` or case-sensitive `==`/list),
@@ -234,6 +303,12 @@ func EQLToSigmaDetection(res *eql.ParseResult) (map[string]any, translateability
 		return nil, transEmpty, false
 	}
 
+	// Lucene automaton regexes cannot be copied into Sigma PCRE search syntax.
+	for _, c := range res.Conditions {
+		if c.Operator == "regex" || c.Operator == "match" {
+			return nil, transRegex, false
+		}
+	}
 	b := &sigmaConditionBuilder{res: res, det: map[string]any{}, class: transField}
 	condition, ok := b.term(res.Expression)
 	if !ok {
@@ -444,6 +519,13 @@ func canonFromSigma(c sigma.Condition) []canonCond {
 	if c.Field == "" || c.Operator == "keyword" {
 		return nil
 	}
+	if c.WildcardValue != nil {
+		pattern, ok := sigmaWildcardLucene(c.WildcardValue)
+		if !ok {
+			return nil
+		}
+		return []canonCond{{Field: lc(c.Field), Op: "lucene", Value: pattern, Negated: c.Negated, CI: !c.CaseSensitive}}
+	}
 	ci := !c.CaseSensitive
 	values := c.Alternatives
 	if len(values) == 0 {
@@ -507,7 +589,11 @@ func canonFromEQL(c eql.Condition) []canonCond {
 	case "==", "=", ":", "in", "like", "wildcard":
 		return wildcardCanon(c.Field, values, c.Negated, ci)
 	case "regex", "match":
-		return valueCanon(c.Field, "matches", values, c.Negated, ci)
+		out := make([]canonCond, 0, len(values))
+		for _, v := range values {
+			out = append(out, canonCond{Field: lc(c.Field), Op: "lucene", Value: v, Negated: c.Negated, CI: ci})
+		}
+		return out
 	case "cidrMatch", "cidrmatch":
 		return valueCanon(c.Field, "cidrmatch", values, c.Negated, ci)
 	case "startsWith":
@@ -683,54 +769,6 @@ func isAllStars(v string) bool {
 	return strings.Trim(v, "*") == ""
 }
 
-// hasEscapedWildcard reports whether a Sigma value contains an escaped
-// wildcard (`\*` or `\?`), i.e. a literal star/question mark. EQL's wildcard
-// operators (`:`/`like`) have no escape for these, so such a value cannot be
-// faithfully round-tripped and is classified untranslatable rather than
-// silently mismatched.
-func hasEscapedWildcard(sig *sigma.ParseResult) bool {
-	for _, c := range sig.Conditions {
-		vals := c.Alternatives
-		if len(vals) == 0 {
-			vals = []string{c.Value}
-		}
-		for _, v := range vals {
-			if strings.Contains(v, `\*`) || strings.Contains(v, `\?`) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// normalizationFragile are runes that EQL's NormalizeQuery folds to a space or
-// strips entirely (non-breaking spaces and zero-width characters). A rule
-// whose match value hinges on one cannot survive EQL's normalization.
-var normalizationFragile = map[rune]bool{
-	0x00A0: true, 0x202F: true, 0x2007: true, // non-breaking spaces
-	0x200B: true, 0x200C: true, 0x200D: true, // zero-width space/joiners
-	0xFEFF: true, 0x2060: true, // BOM, word joiner
-}
-
-// hasNormalizationFragileValue reports whether any Sigma match value contains a
-// character EQL's NormalizeQuery would fold or drop.
-func hasNormalizationFragileValue(sig *sigma.ParseResult) bool {
-	for _, c := range sig.Conditions {
-		vals := c.Alternatives
-		if len(vals) == 0 {
-			vals = []string{c.Value}
-		}
-		for _, v := range vals {
-			for _, r := range v {
-				if normalizationFragile[r] {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
-
 func eqlFieldName(f string) string {
 	// EQL field names may contain dots already; a Sigma field with spaces or
 	// hyphens needs backticks to be a valid EQL identifier path.
@@ -839,4 +877,16 @@ func sortedCanon(cs []canonCond) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// reportUnsupported prints stable, explicit exclusion reasons for offline runs.
+func reportUnsupported(direction string, counts map[translateability]int) {
+	keys := make([]string, 0, len(counts))
+	for reason := range counts {
+		keys = append(keys, string(reason))
+	}
+	sort.Strings(keys)
+	for _, reason := range keys {
+		fmt.Printf("%s skipped: %s=%d\n", direction, reason, counts[translateability(reason)])
+	}
 }
