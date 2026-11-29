@@ -160,7 +160,10 @@ fmt.Println(q.String()) // canonical re-rendering (round-trips)
 All-digit durations with explicit `ms`, `s`, `m`, `h`, or `d` units (including
 existing case-insensitive aliases) are converted exactly when their millisecond
 value fits the signed 64-bit range. Decimal durations, sub-millisecond units,
-and unitless helper inputs retain their existing conversion behavior.
+and unitless helper inputs retain their existing conversion behavior. Parsed
+queries report a semantic error when the authored maxspan number is zero,
+decimal, or exponent notation: Elasticsearch requires a positive integer
+literal. Best-effort metadata and helper conversion remain available.
 The authored `MaxSpan` text remains available when the numeric projection does
 not fit. This is a local metadata conversion, not a backend acceptance guarantee.
 

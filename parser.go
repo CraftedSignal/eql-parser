@@ -549,6 +549,13 @@ func (p *parser) parseWithMaxspan(kind SequenceKind) string {
 	if !ok {
 		return ""
 	}
+	// Elastic requires a positive integer literal here. Validate the authored
+	// decimal spelling without converting its magnitude: the duration helper
+	// independently handles representable millisecond projections and overflow.
+	p.budget.check(len(numTok.Text) + 1)
+	if strings.ContainsAny(numTok.Text, ".eE") || strings.TrimLeft(numTok.Text, "0") == "" {
+		p.errorAt(numTok, "maxspan requires a positive integer literal")
+	}
 	span := numTok.Text
 	// Optional time unit written as a trailing identifier (30s lexes as
 	// number 30 + identifier s).
