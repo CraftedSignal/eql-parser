@@ -9,12 +9,13 @@ import (
 	"sort"
 	"strings"
 
-	eql "github.com/craftedsignal/eql-parser"
 	sigma "github.com/craftedsignal/sigma-parser"
 	"gopkg.in/yaml.v3"
+
+	eql "github.com/craftedsignal/eql-parser"
 )
 
-// roundTripEntry records one faithful translation for the committed corpus.
+// roundTripEntry records one structural roundtrip for the committed corpus.
 type roundTripEntry struct {
 	Direction string `json:"direction"` // "sigma->eql" or "eql->sigma"
 	Source    string `json:"source"`
@@ -41,9 +42,10 @@ type sigmaRoundTripStats struct {
 	total       int
 	sigmaParse  int // Sigma rule failed to parse
 	field       int // pure-field rules attempted
-	fieldPass   int // pure-field rules that round-tripped faithfully
+	fieldPass   int // pure-field rules that passed structural comparison
 	keyword     int // skipped: free-text keyword rules
-	complex     int // skipped: escaped-wildcard rules with no faithful EQL form
+	unsupported map[translateability]int
+	complex     int // skipped: unsupported expression shapes
 	aggregation int // partial: aggregation rules (conditions compared)
 	aggPass     int
 	empty       int
@@ -51,7 +53,7 @@ type sigmaRoundTripStats struct {
 
 // runSigmaRoundTrip drives Sigma->EQL over a raw Sigma corpus directory and
 // EQL->Sigma over the real EQL corpus, writing the passing corpus + a failure
-// log and returning the field-translation pass rate (the "perfect" metric).
+// log and returning the structural-comparison pass rate.
 func runSigmaRoundTrip(sigmaDir, realPath, outCorpus, outFailures string) (float64, error) {
 	var entries []roundTripEntry
 	var failures []roundTripFailure
@@ -92,6 +94,13 @@ func runSigmaRoundTrip(sigmaDir, realPath, outCorpus, outFailures string) (float
 			st.empty++
 			continue
 		}
+		if class != transField && class != transAggregate {
+			if st.unsupported == nil {
+				st.unsupported = map[translateability]int{}
+			}
+			st.unsupported[class]++
+			continue
+		}
 
 		res := eql.ExtractConditions(eqlText)
 		if len(res.Errors) > 0 {
@@ -124,6 +133,7 @@ func runSigmaRoundTrip(sigmaDir, realPath, outCorpus, outFailures string) (float
 
 	// ---- Direction B: EQL -> Sigma over the real EQL corpus ----
 	var bTotal, bField, bPass, bCorrelation, bKeyword int
+	bUnsupported := map[translateability]int{}
 	real, _ := readRealCorpus(realPath)
 	for _, rq := range real {
 		res := eql.ExtractConditions(rq.Query)
@@ -138,6 +148,8 @@ func runSigmaRoundTrip(sigmaDir, realPath, outCorpus, outFailures string) (float
 				bCorrelation++
 			case transKeyword:
 				bKeyword++
+			default:
+				bUnsupported[class]++
 			}
 			continue
 		}
@@ -173,6 +185,9 @@ func runSigmaRoundTrip(sigmaDir, realPath, outCorpus, outFailures string) (float
 	}
 
 	// ---- Report ----
+	reportUnsupported("EQL->Sigma", bUnsupported)
+	fmt.Println("Scope: structural parser roundtrips; token language fixtures are independent (see WILDCARD_TRANSLATION.md)")
+	reportUnsupported("Sigma->EQL", st.unsupported)
 	fieldRate := 100.0
 	if st.field > 0 {
 		fieldRate = float64(st.fieldPass) * 100 / float64(st.field)
@@ -194,11 +209,11 @@ func runSigmaRoundTrip(sigmaDir, realPath, outCorpus, outFailures string) (float
 	if err := writeJSONL(outFailures, failures); err != nil {
 		return 0, err
 	}
-	fmt.Printf("wrote %s (%d faithful translations), %s (%d failures)\n",
+	fmt.Printf("wrote %s (%d structural roundtrips), %s (%d failures)\n",
 		outCorpus, len(entries), outFailures, len(failures))
 
 	// The reported metric is the pure-field Sigma->EQL pass rate — the honest
-	// "perfect translation" number for rules that CAN cross the divide.
+	// structural comparison rate for rules that CAN cross the divide.
 	return fieldRate, nil
 }
 

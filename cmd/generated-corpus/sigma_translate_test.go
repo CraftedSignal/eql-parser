@@ -130,19 +130,12 @@ func TestEQLToSigmaKeepsBooleanStructure(t *testing.T) {
 	}
 }
 
-// Sigma's re is case-sensitive unless it carries the i sub-modifier, and takes
-// no cased modifier.
-func TestEQLToSigmaRegexKeepsCase(t *testing.T) {
-	for query, caseSensitive := range map[string]bool{
-		`any where a regex "x.*"`:  true,
-		`any where a regex~ "x.*"`: false,
-	} {
-		sig, _, ok := translateEQL(t, query)
-		if !ok || len(sig.Conditions) != 1 {
-			t.Fatalf("%s: ok=%v conditions=%+v", query, ok, sig)
-		}
-		if c := sig.Conditions[0]; c.Operator != "matches" || c.CaseSensitive != caseSensitive {
-			t.Errorf("%s: Sigma condition %+v, want matches with CaseSensitive=%v", query, c, caseSensitive)
+// Regex dialects have different anchoring, flags and reserved characters.
+func TestEQLToSigmaRegexExcluded(t *testing.T) {
+	for _, query := range []string{`any where a regex "x.*"`, `any where a regex~ "x.*"`} {
+		_, class, ok := EQLToSigmaDetection(eql.ExtractConditions(query))
+		if ok || class != transRegex {
+			t.Fatalf("%s: class=%s ok=%v", query, class, ok)
 		}
 	}
 }

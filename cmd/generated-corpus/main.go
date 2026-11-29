@@ -58,7 +58,7 @@ func main() {
 			fmt.Fprintln(os.Stderr, "sigma round-trip:", err)
 			os.Exit(1)
 		}
-		fmt.Printf("Sigma->EQL field translation pass rate: %.2f%%\n", rate)
+		fmt.Printf("Sigma->EQL structural comparison pass rate: %.2f%%\n", rate)
 		return
 	}
 
