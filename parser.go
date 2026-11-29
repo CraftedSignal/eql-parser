@@ -285,11 +285,11 @@ func (p *parser) parseSequence(kind SequenceKind) *Sequence {
 	return s
 }
 
-// extraUntilPositiveTerms counts repeated positive terms before the final
-// until term is removed, using the extractor's normalization eligibility.
-func (p *parser) extraUntilPositiveTerms(s *Sequence) int {
+// extraUntilTerms counts repeated terms before the final until term is
+// removed, using the extractor's normalization eligibility.
+func (p *parser) extraUntilTerms(s *Sequence) int {
 	until := s.Until
-	if s.Kind != KindSequence || until == nil || until.Missing || until.Query == nil ||
+	if s.Kind != KindSequence || until == nil || until.Query == nil ||
 		until.Runs < 2 || until.Runs > 100 {
 		return 0
 	}
@@ -346,15 +346,20 @@ func (p *parser) validateSequence(s *Sequence) {
 		// A single step repeated with `with runs=N` (N>=2) is a valid
 		// multi-event sequence — the term matches N consecutive times.
 		singleWithRuns := len(s.Steps) == 1 && s.Steps[0].Runs >= 2
-		extraUntil := p.extraUntilPositiveTerms(s)
+		extraUntil := p.extraUntilTerms(s)
+		extraUntilPositive := extraUntil
+		if s.Until != nil && s.Until.Missing {
+			extraUntilPositive = 0
+		}
 		// Only the minimum matters; never expand repeated terms or grow a
 		// counter with the total authored/repeated cardinality.
 		remaining := min(2, min(len(s.Steps), 2)+extraUntil)
 		if len(s.Steps) == 0 || (remaining < 2 && !singleWithRuns) {
 			p.addError("sequence requires at least two events")
 		}
-		if missing > 0 {
-			if positive == 0 && extraUntil == 0 {
+		missingBeforeUntil := missing > 0 || (s.Until != nil && s.Until.Missing && extraUntil > 0)
+		if missingBeforeUntil {
+			if positive == 0 && extraUntilPositive == 0 {
 				p.addError("sequence with missing events requires at least one positive event")
 			}
 			if s.MaxSpan == "" {
