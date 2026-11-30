@@ -39,6 +39,9 @@ jobs:
       - name: Download Go modules
         run: go mod download
 
+      - name: Build packages without test files
+        run: go build ./...
+
       # Keep every corpus and stress test in the coverage run. Combining
       # race instrumentation with atomic coverage makes those runs too costly.
       - name: Run full tests with coverage
