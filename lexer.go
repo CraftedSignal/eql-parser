@@ -284,7 +284,9 @@ func (l *lexer) lexIdent(start, startLine, startCol int) {
 	// regex~) or function name (endsWith~).
 	hasTilde := l.pos < len(l.input) && l.input[l.pos] == '~'
 
-	if typ, ok := keywordType(word); ok {
+	// A tilde extends every other keyword into a complete function-name token.
+	// Only the dedicated in~/like~/regex~ operators remain keyword tokens.
+	if typ, ok := keywordType(word); ok && (!hasTilde || typ == TokenIn || typ == TokenLike || typ == TokenRegex) {
 		if hasTilde {
 			switch typ {
 			case TokenIn:
@@ -300,8 +302,6 @@ func (l *lexer) lexIdent(start, startLine, startCol int) {
 				l.emit(TokenRegexTilde, start, startLine, startCol, "regex~")
 				return
 			}
-			// Other keyword followed by ~ is malformed; emit the keyword and
-			// let the operator path complain about the tilde.
 		}
 		l.emit(typ, start, startLine, startCol, lower)
 		return

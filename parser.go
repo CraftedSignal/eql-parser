@@ -170,15 +170,20 @@ func describeToken(t Token) string {
 func (p *parser) parseStatement() *Query {
 	p.budget.node()
 	q := &Query{}
-	switch p.cur().Type {
-	case TokenSequence:
-		q.Body = p.parseSequence(KindSequence)
-	case TokenJoin:
-		q.Body = p.parseSequence(KindJoin)
-	case TokenSample:
-		q.Body = p.parseSequence(KindSample)
-	default:
+	switch {
+	case p.cur().keywordIdentifier() && p.peekType(1) == TokenWhere:
 		q.Body = p.parseEventQuery(false)
+	default:
+		switch p.cur().Type {
+		case TokenSequence:
+			q.Body = p.parseSequence(KindSequence)
+		case TokenJoin:
+			q.Body = p.parseSequence(KindJoin)
+		case TokenSample:
+			q.Body = p.parseSequence(KindSample)
+		default:
+			q.Body = p.parseEventQuery(false)
+		}
 	}
 	q.Pipes = p.parsePipes()
 	if sequence, ok := q.Body.(*Sequence); ok && sequence.Kind == KindSample && len(q.Pipes) > 0 {
@@ -200,6 +205,12 @@ func (p *parser) parseStatement() *Query {
 func (p *parser) parseEventQuery(inBrackets bool) *EventQuery {
 	p.budget.node()
 	e := &EventQuery{}
+	if p.cur().keywordIdentifier() && p.peekType(1) == TokenWhere {
+		e.Category = p.next().Text
+		p.next()
+		e.Where = p.parseExpression()
+		return e
+	}
 
 	// Category form requires `where` as the second token.
 	switch p.cur().Type {
@@ -224,6 +235,9 @@ func (p *parser) parseEventQuery(inBrackets bool) *EventQuery {
 			return e
 		}
 	case TokenWhere:
+		if p.cur().keywordIdentifier() {
+			break
+		}
 		// `where expr` with a missing category: tolerate.
 		p.errorAt(p.cur(), "missing event category before 'where'")
 		p.next()
@@ -675,7 +689,7 @@ func (p *parser) parsePipes() []*Pipe {
 			return pipes
 		}
 		nameTok := p.cur()
-		if nameTok.Type != TokenIdent {
+		if nameTok.Type != TokenIdent && !nameTok.keywordIdentifier() {
 			p.errorAt(nameTok, "expected pipe name after '|'")
 			p.skipTo(TokenPipe)
 			continue
@@ -805,7 +819,19 @@ func (p *parser) parseNot() Expr {
 	// `not in` at this position belongs to a predicate, not a logical not;
 	// that case is handled inside parsePredicated, so only a `not` NOT
 	// followed by `in`/`in~` is a logical negation here.
-	if p.cur().Type == TokenNot && p.peekType(1) != TokenIn && p.peekType(1) != TokenInTilde {
+	logicalNot := p.cur().Type == TokenNot && p.peekType(1) != TokenIn && p.peekType(1) != TokenInTilde
+	if logicalNot && p.cur().keywordIdentifier() {
+		// NOT(x) and NOT +/- x are reference-valid calls/arithmetic. Only
+		// retain the legacy prefix alias when an adjacent operand would make
+		// the identifier interpretation invalid (e.g. NOT x == 1).
+		next := p.toks[minInt(p.pos+1, len(p.toks)-1)]
+		logicalNot = next.fieldIdentifier() || next.Type == TokenString || next.Type == TokenNumber ||
+			next.Type == TokenTrue || next.Type == TokenFalse || next.Type == TokenNull || next.Type == TokenOptional || next.Type == TokenNot
+		if next.Type == TokenNot && (p.peekType(2) == TokenIn || p.peekType(2) == TokenInTilde) {
+			logicalNot = false // NOT not in (...) predicates the field named NOT.
+		}
+	}
+	if logicalNot {
 		if !p.enter() {
 			p.depth--
 			return &BadExpr{}
@@ -1031,6 +1057,14 @@ func (p *parser) parsePrimary() Expr {
 		return &BadExpr{}
 	}
 	t := p.cur()
+	if t.keywordIdentifier() {
+		if p.peekType(1) == TokenLParen {
+			return p.parseCall()
+		}
+		if t.fieldIdentifier() {
+			return p.parseField(false)
+		}
+	}
 	switch t.Type {
 	case TokenLParen:
 		if !p.enter() {
@@ -1065,7 +1099,7 @@ func (p *parser) parsePrimary() Expr {
 
 	case TokenOptional:
 		p.next()
-		if p.cur().Type != TokenIdent && p.cur().Type != TokenBacktickIdent {
+		if !p.cur().fieldIdentifier() {
 			p.errorAt(p.cur(), "expected field name after '?'")
 			return &BadExpr{Near: "?"}
 		}
@@ -1129,6 +1163,10 @@ func (p *parser) parseCall() Expr {
 	nameTok := p.next() // identifier
 	p.next()            // (
 	call := &Call{Name: nameTok.Value, Insensitive: nameTok.Tilde}
+	if nameTok.keywordIdentifier() {
+		call.Name = strings.TrimSuffix(nameTok.Text, "~")
+		call.Insensitive = strings.HasSuffix(nameTok.Text, "~")
+	}
 	for p.cur().Type != TokenRParen && p.cur().Type != TokenEOF && !p.tooDeep {
 		call.Args = append(call.Args, p.parseExpression())
 		if !p.accept(TokenComma) {

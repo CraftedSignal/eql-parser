@@ -100,7 +100,9 @@ func TestWildcardCategoryEscapingAndOperatorAliases(t *testing.T) {
 			t.Fatalf("escaped category roundtrip: %s %v", q.String(), err)
 		}
 	}
-	r := ExtractConditions(`process WHERE ANY == "yes" AND NOT (?Any == "no" OR marker IN (1,2))`)
+	// Uppercase NOT(...) is an identifier-named call in Elastic's grammar.
+	// Use lowercase not when checking De Morgan negation of the grouped aliases.
+	r := ExtractConditions(`process WHERE ANY == "yes" AND not (?Any == "no" OR marker IN (1,2))`)
 	if len(r.Errors) != 0 || len(r.Conditions) != 3 || r.Conditions[0].Field != "ANY" || r.Conditions[1].Field != "Any" || !r.Conditions[1].Negated || !r.Conditions[2].Negated {
 		t.Fatalf("operator aliases changed: %+v", r)
 	}
