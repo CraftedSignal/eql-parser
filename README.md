@@ -42,7 +42,13 @@ fuzzed and mutated inputs.
 Literal spellings `true`, `false`, and `null` are case-sensitive, as in Elastic EQL.
 Other spellings such as `TRUE` or `Null` name fields; backticks can also quote
 literal-named fields. The parser retains case-insensitive operator aliases such
-as `WHERE`, `AND`, and `NOT` for legacy input.
+as `WHERE`, `AND`, and `NOT` for legacy input. Nonlowercase keyword spellings
+also retain their Elastic identifier meaning in field, optional-field, function,
+and event-category positions: `AND == true`, `?IN != null`, and `WHERE(x)`.
+Reference-valid identifier syntax takes precedence over legacy aliases:
+`NOT(x)` is a function call and `NOT + 1` is arithmetic on the field `NOT`.
+Use lowercase `not` for unambiguous logical negation. The legacy `NOT x == 1`
+form still negates the comparison because adjacent identifiers would be invalid.
 
 ## Installation
 

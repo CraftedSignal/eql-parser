@@ -191,3 +191,14 @@ func (t Token) isKeyword() bool {
 	}
 	return false
 }
+
+// Nonlowercase keyword spellings are identifiers in Elastic's grammar. Keep
+// their tolerant operator token kinds, but recover their identity in name slots.
+func (t Token) keywordIdentifier() bool {
+	return t.isKeyword() && t.Text != t.Value && strings.EqualFold(t.Text, t.Value)
+}
+
+func (t Token) fieldIdentifier() bool {
+	return t.Type == TokenIdent || t.Type == TokenBacktickIdent ||
+		t.keywordIdentifier() && !strings.HasSuffix(t.Text, "~")
+}

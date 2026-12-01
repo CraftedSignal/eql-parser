@@ -504,14 +504,14 @@ func isPlainIdent(s string) bool {
 	return true
 }
 
-// A keyword is lexed as its own token, so it cannot be emitted as a bare
-// field segment in expression position even when its spelling is identifier-like.
+// Lowercase keywords need quoting. Other case spellings are identifiers in
+// Elastic's grammar and are recovered contextually from tolerant operator tokens.
 func isBareFieldIdent(s string) bool {
 	if !isPlainIdent(s) {
 		return false
 	}
 	_, reserved := keywordType(s)
-	return !reserved
+	return !reserved || s != strings.ToLower(s)
 }
 
 // flatFieldIdentity reports whether Field.Name uniquely carries the path's
