@@ -816,10 +816,10 @@ func (p *parser) parseAnd() Expr {
 }
 
 func (p *parser) parseNot() Expr {
-	// `not in` at this position belongs to a predicate, not a logical not;
-	// that case is handled inside parsePredicated, so only a `not` NOT
-	// followed by `in`/`in~` is a logical negation here.
-	logicalNot := p.cur().Type == TokenNot && p.peekType(1) != TokenIn && p.peekType(1) != TokenInTilde
+	// Prefix lowercase not (and the symbolic alias) always negates an operand.
+	// Infix not in is consumed by parsePredicated after its left operand.
+	// In particular, uppercase IN and IN~ can begin identifier operands here.
+	logicalNot := p.cur().Type == TokenNot
 	if logicalNot && p.cur().keywordIdentifier() {
 		// NOT(x) and NOT +/- x are reference-valid calls/arithmetic. Only
 		// retain the legacy prefix alias when an adjacent operand would make
@@ -827,6 +827,9 @@ func (p *parser) parseNot() Expr {
 		next := p.toks[minInt(p.pos+1, len(p.toks)-1)]
 		logicalNot = next.fieldIdentifier() || next.Type == TokenString || next.Type == TokenNumber ||
 			next.Type == TokenTrue || next.Type == TokenFalse || next.Type == TokenNull || next.Type == TokenOptional || next.Type == TokenNot
+		if (next.Type == TokenIn || next.Type == TokenInTilde) && p.peekType(2) == TokenLParen {
+			logicalNot = false // NOT IN (...) predicates the field named NOT.
+		}
 		if next.Type == TokenNot && (p.peekType(2) == TokenIn || p.peekType(2) == TokenInTilde) {
 			logicalNot = false // NOT not in (...) predicates the field named NOT.
 		}
