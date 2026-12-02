@@ -148,7 +148,7 @@ func extractWithBudget(query string, budget *parseBudget) (res *ParseResult) {
 		res.Errors = []string{ErrEmptyQuery.Error()}
 		return res
 	}
-	ast, errs := parseTolerantWithBudget(normalized, budget)
+	ast, errs, _ := parseTolerantWithBudget(normalized, budget)
 	res.Errors = errs
 	ex := newExtractorWithBudget(res, budget)
 	ex.extractQuery(ast)

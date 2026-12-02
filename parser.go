@@ -38,7 +38,10 @@ func ParseContext(ctx context.Context, query string) (q *Query, err error) {
 			q, err = &Query{}, recoveredParseError(value)
 		}
 	}()
-	q, errs := parseTolerantWithBudget(query, newParseBudget(ctx))
+	q, errs, failure := parseTolerantWithBudget(query, newParseBudget(ctx))
+	if failure != nil {
+		return q, failure
+	}
 	if len(errs) > 0 {
 		return q, errors.New(strings.Join(errs, "; "))
 	}
@@ -58,10 +61,11 @@ func ParseExpressionContext(ctx context.Context, input string) (expression Expr,
 			expression, err = nil, recoveredParseError(value)
 		}
 	}()
+	budget := newParseBudget(ctx)
+	budget.check(0)
 	if len(input) > MaxInputSize {
 		return nil, ErrInputTooLarge
 	}
-	budget := newParseBudget(ctx)
 	lex := newLexerWithBudget(input, budget)
 	p := &parser{toks: lex.tokens, errs: lex.errs, budget: budget}
 	if p.cur().Type == TokenEOF {
@@ -80,23 +84,24 @@ func ParseExpressionContext(ctx context.Context, input string) (expression Expr,
 	return e, nil
 }
 
-// parseTolerant runs the parser collecting every error instead of failing.
+// parseTolerantWithBudget retains individual diagnostics for extraction and
+// returns sentinel failures separately so error-returning APIs preserve identity.
 
-func parseTolerantWithBudget(query string, budget *parseBudget) (*Query, []string) {
+func parseTolerantWithBudget(query string, budget *parseBudget) (*Query, []string, error) {
 	budget.check(0)
 	if len(query) > MaxInputSize {
-		return &Query{}, []string{ErrInputTooLarge.Error()}
+		return &Query{}, []string{ErrInputTooLarge.Error()}, ErrInputTooLarge
 	}
 	lex := newLexerWithBudget(query, budget)
 	p := &parser{toks: lex.tokens, errs: lex.errs, budget: budget}
 	if p.cur().Type == TokenEOF {
 		if len(p.errs) > 0 {
-			return &Query{}, p.errs
+			return &Query{}, p.errs, nil
 		}
-		return &Query{}, []string{ErrEmptyQuery.Error()}
+		return &Query{}, []string{ErrEmptyQuery.Error()}, ErrEmptyQuery
 	}
 	q := p.parseStatement()
-	return q, p.errs
+	return q, p.errs, nil
 }
 
 type parser struct {
