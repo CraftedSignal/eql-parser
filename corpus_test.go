@@ -119,7 +119,7 @@ func TestGeneratedCorpus(t *testing.T) {
 	var matched, mismatched int
 	for _, gc := range cases {
 		res := ExtractConditions(gc.Query)
-		if diff := diffConditions(gc.Expected, res.Conditions); diff != "" {
+		if diff := diffGeneratedCase(gc, res); diff != "" {
 			mismatched++
 			if mismatched <= 20 {
 				t.Errorf("case %d (%s): %s", gc.ID, gc.Query, diff)

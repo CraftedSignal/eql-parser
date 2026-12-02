@@ -415,6 +415,17 @@ round-trip property test (`parse → render → parse` is a fixpoint); real
 detection-rule corpora; curated valid and adversarial inputs; bounded-AST
 differential testing with an independent oracle; Sigma ↔ EQL translation
 checks; native fuzzing; and structured stress and adversarial mutation runs.
+The stored generated corpus checks flat condition signatures and rejects parser
+errors. A separate dependency-free generated Boolean oracle evaluates 128 bounded
+source models across all 16 assignments of four present, non-null string fields.
+It compares `ExtractConditions` and `AnalyzeQuery` trees, canonical rendering and
+JSON round trips, including independent sequence-term scopes. Its source renderer
+and bit evaluator do not call the parser or infer expectations from its output.
+Vocabulary guards reject unsupported operators, operands and semantic flags.
+Mutation controls demonstrate that AND/OR, grouping and NOT-scope changes can
+pass the old flat gate while failing the semantic gate. This is Boolean predicate
+coverage, not a live Elasticsearch or temporal-execution oracle; null/missing
+values and arithmetic remain covered separately.
 Generated differential and stress inputs supplement these checks but are not
 counted as real-world query coverage. The real-rule coverage includes
 sequences, joins, samples, predicates, typed values, nested expressions,

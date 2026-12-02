@@ -5,6 +5,16 @@ import (
 	"strings"
 )
 
+func diffGeneratedCase(want GeneratedCase, got *ParseResult) string {
+	if got == nil {
+		return "missing parser result"
+	}
+	if len(got.Errors) != 0 {
+		return fmt.Sprintf("unexpected parser errors: %v", got.Errors)
+	}
+	return diffConditions(want.Expected, got.Conditions)
+}
+
 // diffConditions compares expected conditions against extracted ones and
 // returns a human-readable difference ("" when they match on the compared
 // fields).
