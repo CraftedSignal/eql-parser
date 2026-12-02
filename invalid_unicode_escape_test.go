@@ -265,13 +265,13 @@ func TestInvalidUnicodeEscapePreservesFollowingCondition(t *testing.T) {
 			}
 		}
 		for _, r := range []*ParseResult{ExtractConditions(query), ExtractConditionsContext(context.Background(), query)} {
-			if r.Expression == nil || r.Expression.Operator != BooleanOperator(op) || len(r.Expression.Children) != 2 || r.Expression.Children[0].ConditionIndex != 0 || r.Expression.Children[1].ConditionIndex != 1 {
-				t.Fatalf("recovery lost parsed Boolean ownership: %+v", r.Expression)
+			if r.Expression != nil || !r.ExpressionIncomplete {
+				t.Fatalf("certified lexically damaged filter: %+v", r)
 			}
 		}
 		for _, r := range []*SemanticQuery{AnalyzeQuery(query), AnalyzeQueryContext(context.Background(), query)} {
-			if r.Expression == nil || r.Expression.Operator != BooleanOperator(op) || len(r.Expression.Children) != 2 || r.Expression.Children[1].Condition == nil || r.Expression.Children[1].Condition.Field != "tail" || r.Expression.Children[1].Condition.Value != "ok" {
-				t.Fatalf("recovery lost semantic following condition: %+v", r.Expression)
+			if r.Expression != nil || !r.ExpressionIncomplete {
+				t.Fatalf("certified lexically damaged semantic filter: %+v", r)
 			}
 		}
 	}

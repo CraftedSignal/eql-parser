@@ -467,3 +467,20 @@ even when these diagnostics are present.
 ## License
 
 AGPL-3.0 — see [LICENSE](LICENSE).
+
+`ParseResult.ExpressionIncomplete` and `SemanticQuery.ExpressionIncomplete`
+identify results for which recovery cannot provide a complete predicate tree.
+When true, `Expression` is absent; flat `Conditions` and diagnostics remain
+best-effort metadata. This applies to damaged event predicates, filter pipes,
+correlation structure (including `until`), and resource/cancellation failures.
+An unrelated diagnostic on a nonfilter pipe does not invalidate a successfully
+parsed predicate projection. Recursive correlation subqueries own their marker
+and diagnostics, so healthy sibling predicates remain independently available.
+The marker survives JSON round trips; semantic conversion never rebuilds an
+incomplete tree from recovered conditions. A false marker does not certify that
+the entire query or pipeline is valid: consumers must still inspect `Errors`.
+
+These exported fields are additive and use `json:"expression_incomplete,omitempty"`;
+valid results retain their prior JSON shape. Consumers using unkeyed
+`ParseResult` or `SemanticQuery` struct literals must migrate to keyed literals.
+Public AST struct layouts remain unchanged.

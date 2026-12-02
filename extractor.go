@@ -77,19 +77,20 @@ type PipeInfo struct {
 // ParseResult contains everything extracted from a query.
 type ParseResult struct {
 	// EventCategoryAny describes a root event filter; correlation terms carry their own flag.
-	EventCategoryAny bool                 `json:"event_category_any,omitempty"`
-	Conditions       []Condition          `json:"conditions"`
-	Expression       *ConditionExpression `json:"expression,omitempty"`
-	EventCategories  []string             `json:"event_categories,omitempty"` // unique categories in source order
-	Sequence         *SequenceInfo        `json:"sequence,omitempty"`         // set for sequence/join/sample queries
-	Pipes            []PipeInfo           `json:"pipes,omitempty"`
-	Commands         []string             `json:"commands,omitempty"`    // construct kind + pipe names, in order
-	Fields           []string             `json:"fields,omitempty"`      // every field referenced anywhere (source order, deduped)
-	BodyFields       []string             `json:"body_fields,omitempty"` // fields referenced in a single event body, excluding pipes
-	JoinKeys         []string             `json:"join_keys,omitempty"`   // every by-clause field (global + per-step)
-	Errors           []string             `json:"errors,omitempty"`
-	astExpression    bool
-	pipeFields       []pipeFieldInventory
+	EventCategoryAny     bool                 `json:"event_category_any,omitempty"`
+	Conditions           []Condition          `json:"conditions"`
+	ExpressionIncomplete bool                 `json:"expression_incomplete,omitempty"`
+	Expression           *ConditionExpression `json:"expression,omitempty"`
+	EventCategories      []string             `json:"event_categories,omitempty"` // unique categories in source order
+	Sequence             *SequenceInfo        `json:"sequence,omitempty"`         // set for sequence/join/sample queries
+	Pipes                []PipeInfo           `json:"pipes,omitempty"`
+	Commands             []string             `json:"commands,omitempty"`    // construct kind + pipe names, in order
+	Fields               []string             `json:"fields,omitempty"`      // every field referenced anywhere (source order, deduped)
+	BodyFields           []string             `json:"body_fields,omitempty"` // fields referenced in a single event body, excluding pipes
+	JoinKeys             []string             `json:"join_keys,omitempty"`   // every by-clause field (global + per-step)
+	Errors               []string             `json:"errors,omitempty"`
+	astExpression        bool
+	pipeFields           []pipeFieldInventory
 }
 
 // pipeFieldInventory is trusted only while its public descriptor still matches.
@@ -131,12 +132,13 @@ func extractWithBudget(query string, budget *parseBudget) (res *ParseResult) {
 			if aborted, ok := value.(parseAbort); ok {
 				message = aborted.err.Error()
 			}
-			res = &ParseResult{Conditions: []Condition{}, Errors: []string{message}}
+			res = &ParseResult{Conditions: []Condition{}, Errors: []string{message}, ExpressionIncomplete: true}
 		}
 	}()
 	budget.check(0)
 	res = &ParseResult{Conditions: []Condition{}}
 	if len(query) > MaxInputSize {
+		res.ExpressionIncomplete = true
 		res.Errors = []string{ErrInputTooLarge.Error()}
 		return res
 	}
@@ -145,19 +147,28 @@ func extractWithBudget(query string, budget *parseBudget) (res *ParseResult) {
 	normalized := normalizeQueryWithBudget(query, budget)
 	budget.check(0)
 	if strings.TrimSpace(normalized) == "" {
+		res.ExpressionIncomplete = true
 		res.Errors = []string{ErrEmptyQuery.Error()}
 		return res
 	}
-	ast, errs, _ := parseTolerantWithBudget(normalized, budget)
+	completeness := newParseCompleteness()
+	ast, errs, _ := parseTolerantWithBudget(normalized, budget, completeness)
 	res.Errors = errs
+	res.ExpressionIncomplete = ast == nil || completeness.incomplete
 	ex := newExtractorWithBudget(res, budget)
+	ex.completeness = completeness
 	ex.extractQuery(ast)
 	rawConditions := res.Conditions
 	res.astExpression = ast != nil
-	rawExpression := buildConditionExpressionWithBudget(ast, rawConditions, budget, ex.leaves)
+	var rawExpression *ConditionExpression
+	if !res.ExpressionIncomplete {
+		rawExpression = buildConditionExpressionWithBudget(ast, rawConditions, budget, ex.leaves)
+	}
 	var conditionIndexMap []int
 	res.Conditions, conditionIndexMap = mergeOrAlternativesWithIndexMapBudget(res.Conditions, budget, ex.mergeGroups)
-	res.Expression = remapConditionExpressionWithBudget(rawExpression, conditionIndexMap, budget)
+	if !res.ExpressionIncomplete {
+		res.Expression = remapConditionExpressionWithBudget(rawExpression, conditionIndexMap, budget)
+	}
 	budget.check(0)
 	return res
 }
@@ -186,28 +197,43 @@ func extractSubquery(e *EventQuery) *ParseResult {
 	return extractSubqueryWithBudget(e, nil)
 }
 
-func extractSubqueryWithBudget(e *EventQuery, budget *parseBudget) *ParseResult {
+func extractSubqueryWithBudget(e *EventQuery, budget *parseBudget, metadata ...*parseCompleteness) *ParseResult {
 	sub := &ParseResult{Conditions: []Condition{}}
 	if e == nil {
 		return sub
 	}
+	var completeness *parseCompleteness
+	if len(metadata) > 0 {
+		completeness = metadata[0]
+	}
+	if completeness != nil {
+		sub.Errors = cloneSemanticStringsWithBudget(completeness.events[e], budget)
+		sub.ExpressionIncomplete = len(sub.Errors) > 0
+	}
 	sub.EventCategoryAny = e.CategoryAny
 	ex := newExtractorWithBudget(sub, budget)
+	ex.completeness = completeness
 	ex.enterEventQuery(e, 0, false, false, "")
 	sub.BodyFields = cloneSemanticStringsWithBudget(sub.Fields, budget)
 	sub.astExpression = true
-	rawExpression := buildConditionExpressionWithBudget(&Query{Body: e}, sub.Conditions, budget, ex.leaves)
+	var rawExpression *ConditionExpression
+	if !sub.ExpressionIncomplete {
+		rawExpression = buildConditionExpressionWithBudget(&Query{Body: e}, sub.Conditions, budget, ex.leaves)
+	}
 	var indexMap []int
 	sub.Conditions, indexMap = mergeOrAlternativesWithIndexMapBudget(sub.Conditions, budget, ex.mergeGroups)
-	sub.Expression = remapConditionExpressionWithBudget(rawExpression, indexMap, budget)
+	if !sub.ExpressionIncomplete {
+		sub.Expression = remapConditionExpressionWithBudget(rawExpression, indexMap, budget)
+	}
 	return sub
 }
 
 // extractor walks the AST accumulating results. Context fields describe
 // where in the query the walk currently is.
 type extractor struct {
-	budget *parseBudget
-	res    *ParseResult
+	completeness *parseCompleteness
+	budget       *parseBudget
+	res          *ParseResult
 
 	categoryAny bool
 	category    string
@@ -376,7 +402,7 @@ func (ex *extractor) extractSequenceTerm(st *SequenceStep, index int, fromUntil 
 		// Preserve existing malformed-until partial-result context: an until
 		// descriptor may be Missing, but its flat conditions carry FromUntil.
 		ex.enterEventQuery(st.Query, index, fromUntil, st.Missing && !fromUntil, "")
-		info.Subquery = extractSubqueryWithBudget(st.Query, ex.budget)
+		info.Subquery = extractSubqueryWithBudget(st.Query, ex.budget, ex.completeness)
 	}
 	info.ConditionCount = len(ex.res.Conditions) - before
 	return info
