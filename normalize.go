@@ -205,6 +205,20 @@ func scanStringEnd(q string, i int) int {
 		}
 		return len(q)
 	}
+	// Legacy raw strings use the lexer's longest-match quote boundary. A
+	// backslash only escapes a quote, even when another backslash precedes it;
+	// ordinary string escape-pair scanning can therefore close them too early.
+	if i > 0 && q[i-1] == '?' {
+		if end := rawStringEnd(q, i+1, quote); end >= 0 {
+			return end + 1
+		}
+		for j := i + 1; j < len(q); j++ {
+			if q[j] == '\r' || q[j] == '\n' {
+				return j
+			}
+		}
+		return len(q)
+	}
 	j := i + 1
 	for j < len(q) {
 		if q[j] == '\\' && j+1 < len(q) {
