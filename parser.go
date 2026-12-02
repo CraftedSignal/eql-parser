@@ -1215,6 +1215,10 @@ func (p *parser) parseCall() Expr {
 		if !p.accept(TokenComma) {
 			break
 		}
+		if p.cur().Type == TokenRParen || p.cur().Type == TokenEOF {
+			p.errorAt(p.cur(), "expected expression after ',' in function call")
+			break
+		}
 	}
 	if _, ok := p.expect(TokenRParen); !ok {
 		p.skipTo(TokenRParen, TokenPipe, TokenRBrack)
