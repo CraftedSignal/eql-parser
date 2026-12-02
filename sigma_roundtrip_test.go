@@ -14,7 +14,10 @@ const sigmaRoundTripPath = "testdata/generated/eql_sigma_roundtrip_corpus.json"
 // through both dialects (Sigma<->EQL) with no condition loss; only passing
 // entries are written. This test re-validates the committed artifact from the
 // core package (which cannot import sigma-parser) by confirming the EQL side of
-// every entry parses cleanly and yields the recorded conditions.
+// every entry yields the recorded conditions. A small named set of legacy
+// Endgame source queries intentionally retains trailing commas in function
+// calls; these now keep their recovered conditions while reporting that they
+// are not valid modern EQL.
 type sigmaRoundTripEntry struct {
 	Direction  string `json:"direction"`
 	Source     string `json:"source"`
@@ -43,9 +46,15 @@ func TestSigmaRoundTripCorpus(t *testing.T) {
 	t.Logf("loaded %d faithful Sigma<->EQL translations", len(entries))
 
 	var sigmaToEQL, eqlToSigma int
+	legacyTrailingCommaRules := map[string]int{
+		"Processes Running with Unusual Extensions":                 1,
+		"Enumeration of System Information":                         1,
+		"Image Debuggers for Accessibility Features":                1,
+		"Office Application Startup via Template File Modification": 1,
+	}
 	for _, e := range entries {
 		// The EQL text is the Output for sigma->eql and the Input for
-		// eql->sigma; in both cases it must parse cleanly with conditions.
+		// eql->sigma; both directions must retain the expected parse data.
 		eqlText := e.Output
 		if e.Direction == "eql->sigma" {
 			eqlText = e.Input
@@ -54,7 +63,12 @@ func TestSigmaRoundTripCorpus(t *testing.T) {
 			sigmaToEQL++
 		}
 		res := ExtractConditions(eqlText)
-		if len(res.Errors) > 0 {
+		expectedLegacyTrailingComma := e.Direction == "eql->sigma" && legacyTrailingCommaRules[e.Source] > 0 &&
+			len(res.Errors) == 1 && strings.HasSuffix(res.Errors[0], "expected expression after ',' in function call") &&
+			len(res.Conditions) > 0
+		if expectedLegacyTrailingComma {
+			legacyTrailingCommaRules[e.Source]--
+		} else if len(res.Errors) > 0 {
 			t.Errorf("%s [%s]: committed EQL failed to parse: %v\n  %s",
 				e.Source, e.Direction, res.Errors, truncate(eqlText, 160))
 			continue
@@ -67,6 +81,11 @@ func TestSigmaRoundTripCorpus(t *testing.T) {
 			if c.Field == "" || c.Operator == "" {
 				t.Errorf("%s: malformed condition %d: %+v", e.Source, i, c)
 			}
+		}
+	}
+	for source, remaining := range legacyTrailingCommaRules {
+		if remaining != 0 {
+			t.Errorf("expected %d diagnosed legacy trailing-comma entries for %q", remaining, source)
 		}
 	}
 	t.Logf("re-validated sigma->eql=%d, eql->sigma=%d", sigmaToEQL, eqlToSigma)
