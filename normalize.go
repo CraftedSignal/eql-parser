@@ -19,7 +19,7 @@ func normalizeQueryWithBudget(query string, budget *parseBudget) string {
 	q = strings.TrimPrefix(q, "\ufeff")
 
 	// Remove saved-query fences before protecting backtick identifiers.
-	q = stripCodeFences(q)
+	q = stripCodeFences(q, budget)
 
 	// Replace typographic characters that word processors substitute, but
 	// only outside string literals and escaped identifiers: both may hold
@@ -40,45 +40,74 @@ func normalizeQueryWithBudget(query string, budget *parseBudget) string {
 	return strings.TrimSpace(q)
 }
 
-func stripCodeFences(q string) string {
-	trimmed := strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(q, "\r\n", "\n"), "\r", "\n"))
-	// Typography repair can also make outer artifact-only lines empty. Peel
-	// those lines only from the detection view; nonfenced input still returns q.
-	for trimmed != "" {
-		line, rest, found := strings.Cut(trimmed, "\n")
-		if strings.TrimSpace(typographicReplacer.Replace(line)) != "" {
-			break
+func stripCodeFences(q string, budget *parseBudget) string {
+	// Scan boundaries with constant storage and keep original source offsets:
+	// CR and CRLF inside a triple-quoted raw string are literal value bytes.
+	boundary := func(start, end int) string {
+		line := strings.TrimSpace(q[start:end])
+		if line == "" {
+			return ""
 		}
-		if !found {
+		return strings.TrimSpace(typographicReplacer.Replace(line))
+	}
+	start := 0
+	for start < len(q) {
+		budget.check(0)
+		end := start
+		for end < len(q) && q[end] != '\r' && q[end] != '\n' {
+			if (end-start)%4096 == 0 {
+				budget.check(0)
+			}
+			end++
+		}
+		next := end
+		if next < len(q) {
+			next++
+			if q[end] == '\r' && next < len(q) && q[next] == '\n' {
+				next++
+			}
+		}
+		line := boundary(start, end)
+		if line == "" {
+			start = next
+			continue
+		}
+		if !strings.HasPrefix(line, "```") {
 			return q
 		}
-		trimmed = rest
+		start = next
+		break
 	}
-	for trimmed != "" {
-		lastBreak := strings.LastIndexByte(trimmed, '\n')
-		if strings.TrimSpace(typographicReplacer.Replace(trimmed[lastBreak+1:])) != "" {
-			break
+	if start == len(q) {
+		return ""
+	}
+	for end := len(q); end > start; {
+		budget.check(0)
+		lineStart := end
+		for lineStart > start && q[lineStart-1] != '\r' && q[lineStart-1] != '\n' {
+			if (end-lineStart)%4096 == 0 {
+				budget.check(0)
+			}
+			lineStart--
 		}
-		if lastBreak < 0 {
-			return q
+		previousEnd := lineStart
+		if previousEnd > start {
+			previousEnd--
+			if q[previousEnd] == '\n' && previousEnd > start && q[previousEnd-1] == '\r' {
+				previousEnd--
+			}
 		}
-		trimmed = trimmed[:lastBreak]
+		line := boundary(lineStart, end)
+		if line == "" {
+			end = previousEnd
+			continue
+		}
+		if line == "```" {
+			return q[start:previousEnd]
+		}
+		return q[start:end]
 	}
-	opening, _, _ := strings.Cut(trimmed, "\n")
-	// Fence recognition historically followed typography repair. Apply that
-	// repair only to boundary detection here, keeping interior query bytes raw.
-	if !strings.HasPrefix(strings.TrimSpace(typographicReplacer.Replace(opening)), "```") {
-		return q
-	}
-	lines := strings.Split(trimmed, "\n")
-	// Drop the opening fence line (with its optional language tag); trimmed is
-	// already known to start with ```. Since trimmed has no trailing blank
-	// lines, the closing fence is the last line when present.
-	lines = lines[1:]
-	if len(lines) > 0 && strings.TrimSpace(typographicReplacer.Replace(lines[len(lines)-1])) == "```" {
-		lines = lines[:len(lines)-1]
-	}
-	return strings.Join(lines, "\n")
+	return ""
 }
 
 // decodeEscapedWhitespace converts literal backslash-n / backslash-r /
