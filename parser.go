@@ -65,6 +65,9 @@ func ParseExpressionContext(ctx context.Context, input string) (expression Expr,
 	lex := newLexerWithBudget(input, budget)
 	p := &parser{toks: lex.tokens, errs: lex.errs, budget: budget}
 	if p.cur().Type == TokenEOF {
+		if len(p.errs) > 0 {
+			return nil, errors.New(strings.Join(p.errs, "; "))
+		}
 		return nil, ErrEmptyQuery
 	}
 	e := p.parseExpression()
@@ -87,6 +90,9 @@ func parseTolerantWithBudget(query string, budget *parseBudget) (*Query, []strin
 	lex := newLexerWithBudget(query, budget)
 	p := &parser{toks: lex.tokens, errs: lex.errs, budget: budget}
 	if p.cur().Type == TokenEOF {
+		if len(p.errs) > 0 {
+			return &Query{}, p.errs
+		}
 		return &Query{}, []string{ErrEmptyQuery.Error()}
 	}
 	q := p.parseStatement()
