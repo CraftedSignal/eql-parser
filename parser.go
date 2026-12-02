@@ -67,7 +67,7 @@ func ParseExpressionContext(ctx context.Context, input string) (expression Expr,
 		return nil, ErrInputTooLarge
 	}
 	lex := newLexerWithBudget(input, budget)
-	p := &parser{toks: lex.tokens, errs: lex.errs, budget: budget}
+	p := &parser{toks: lex.tokens, errs: lex.errs, budget: budget, lexical: lex.diagnostics, completeness: newParseCompleteness()}
 	if p.cur().Type == TokenEOF {
 		if len(p.errs) > 0 {
 			return nil, errors.New(strings.Join(p.errs, "; "))
@@ -87,17 +87,22 @@ func ParseExpressionContext(ctx context.Context, input string) (expression Expr,
 // parseTolerantWithBudget retains individual diagnostics for extraction and
 // returns sentinel failures separately so error-returning APIs preserve identity.
 
-func parseTolerantWithBudget(query string, budget *parseBudget) (*Query, []string, error) {
+func parseTolerantWithBudget(query string, budget *parseBudget, completeness ...*parseCompleteness) (*Query, []string, error) {
 	budget.check(0)
 	if len(query) > MaxInputSize {
 		return &Query{}, []string{ErrInputTooLarge.Error()}, ErrInputTooLarge
 	}
 	lex := newLexerWithBudget(query, budget)
-	p := &parser{toks: lex.tokens, errs: lex.errs, budget: budget}
+	p := &parser{toks: lex.tokens, errs: lex.errs, budget: budget, lexical: lex.diagnostics, completeness: newParseCompleteness()}
+	if len(completeness) > 0 {
+		p.completeness = completeness[0]
+	}
 	if p.cur().Type == TokenEOF {
 		if len(p.errs) > 0 {
+			p.completeness.incomplete = true
 			return &Query{}, p.errs, nil
 		}
+		p.completeness.incomplete = true
 		return &Query{}, []string{ErrEmptyQuery.Error()}, ErrEmptyQuery
 	}
 	q := p.parseStatement()
@@ -105,12 +110,15 @@ func parseTolerantWithBudget(query string, budget *parseBudget) (*Query, []strin
 }
 
 type parser struct {
-	budget  *parseBudget
-	toks    []Token
-	pos     int
-	errs    []string
-	depth   int
-	tooDeep bool
+	budget         *parseBudget
+	toks           []Token
+	pos            int
+	errs           []string
+	depth          int
+	tooDeep        bool
+	lexical        []lexicalDiagnostic
+	incompletePipe bool
+	completeness   *parseCompleteness
 }
 
 func (p *parser) cur() Token {
@@ -179,8 +187,10 @@ func describeToken(t Token) string {
 // ---------------------------------------------------------------------------
 
 func (p *parser) parseStatement() *Query {
+	p.ensureCompleteness()
 	p.budget.node()
 	q := &Query{}
+	bodyErrors, bodyStart := len(p.errs), Token{Pos: 0}
 	switch {
 	case p.cur().keywordIdentifier() && p.peekType(1) == TokenWhere:
 		q.Body = p.parseEventQuery(false)
@@ -196,7 +206,9 @@ func (p *parser) parseStatement() *Query {
 			q.Body = p.parseEventQuery(false)
 		}
 	}
+	p.completeness.incomplete = len(p.scopeErrors(bodyErrors, bodyStart)) > 0
 	q.Pipes = p.parsePipes()
+	p.completeness.incomplete = p.completeness.incomplete || p.incompletePipe
 	if sequence, ok := q.Body.(*Sequence); ok && sequence.Kind == KindSample && len(q.Pipes) > 0 {
 		p.addError("samples do not support pipes")
 	}
@@ -206,6 +218,7 @@ func (p *parser) parseStatement() *Query {
 	}
 	if p.cur().Type != TokenEOF {
 		p.errorAt(p.cur(), "unexpected trailing input starting at %s", describeToken(p.cur()))
+		p.completeness.incomplete = true
 	}
 	return q
 }
@@ -214,8 +227,11 @@ func (p *parser) parseStatement() *Query {
 // tolerated) a bare boolean expression. inBrackets marks sequence-term and
 // lineage contexts, where a category is normally mandatory.
 func (p *parser) parseEventQuery(inBrackets bool) *EventQuery {
+	p.ensureCompleteness()
 	p.budget.node()
 	e := &EventQuery{}
+	scopeStart, scopeErrors := p.cur(), len(p.errs)
+	defer func() { p.completeness.recordEventErrors(e, p.scopeErrors(scopeErrors, scopeStart)) }()
 	if p.cur().keywordIdentifier() && p.peekType(1) == TokenWhere {
 		e.Category = p.next().Text
 		p.next()
@@ -482,8 +498,15 @@ func (p *parser) validateSampleJoinKeys(s *Sequence) {
 }
 
 func (p *parser) parseSequenceStep(kind SequenceKind) *SequenceStep {
+	p.ensureCompleteness()
 	p.budget.node()
 	st := &SequenceStep{}
+	scopeStart, scopeErrors := p.cur(), len(p.errs)
+	defer func() {
+		if st.Query != nil {
+			p.completeness.recordEventErrors(st.Query, p.scopeErrors(scopeErrors, scopeStart, p.consumedBoundary()))
+		}
+	}()
 	switch p.cur().Type {
 	case TokenMissing:
 		st.Missing = true
@@ -694,14 +717,17 @@ func MaxSpanDuration(span string) (int64, bool) {
 }
 
 func (p *parser) parsePipes() []*Pipe {
+	p.ensureCompleteness()
 	var pipes []*Pipe
 	for p.accept(TokenPipe) {
 		if p.tooDeep {
 			return pipes
 		}
+		scopeStart, scopeErrors := p.cur(), len(p.errs)
 		nameTok := p.cur()
 		if nameTok.Type != TokenIdent && !nameTok.keywordIdentifier() {
 			p.errorAt(nameTok, "expected pipe name after '|'")
+			p.incompletePipe = true
 			p.skipTo(TokenPipe)
 			continue
 		}
@@ -724,6 +750,9 @@ func (p *parser) parsePipes() []*Pipe {
 			break
 		}
 		p.validatePipe(nameTok, pipe)
+		if pipe.Name == "filter" {
+			p.completeness.incomplete = p.completeness.incomplete || len(p.scopeErrors(scopeErrors, scopeStart)) > 0
+		}
 		pipes = append(pipes, pipe)
 	}
 	return pipes

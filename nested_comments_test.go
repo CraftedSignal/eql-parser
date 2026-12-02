@@ -40,6 +40,7 @@ func assertNestedCommentModels(t *testing.T, query, oracle string, malformed boo
 	} else if err != nil {
 		t.Errorf("Parse: %v", err)
 	}
+
 	if !reflect.DeepEqual(ast, wantAST) {
 		t.Errorf("Parse model: %#v, want %#v", ast, wantAST)
 	}
@@ -50,6 +51,12 @@ func assertNestedCommentModels(t *testing.T, query, oracle string, malformed boo
 				t.Errorf("%s diagnostic: %v", name, errs)
 			}
 		}
+		if !r.ExpressionIncomplete || r.Expression != nil || !s.ExpressionIncomplete || s.Expression != nil {
+			t.Fatal("certified malformed comment projection")
+		}
+		r.ExpressionIncomplete, s.ExpressionIncomplete = false, false
+		r.Expression = ExtractConditions(oracle).Expression
+		s.Expression = AnalyzeQuery(oracle).Expression
 		r.Errors = nil
 		s.Errors = nil
 	}

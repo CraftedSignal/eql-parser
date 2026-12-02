@@ -2,6 +2,7 @@ package eql
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -11,13 +12,14 @@ import (
 // error tokens and messages in errs rather than aborting, so the parser can
 // recover and extract what it can.
 type lexer struct {
-	budget *parseBudget
-	input  string
-	pos    int
-	line   int
-	col    int
-	tokens []Token
-	errs   []string
+	budget      *parseBudget
+	input       string
+	pos         int
+	line        int
+	col         int
+	tokens      []Token
+	errs        []string
+	diagnostics []lexicalDiagnostic
 }
 
 func newLexer(input string) *lexer {
@@ -27,13 +29,19 @@ func newLexer(input string) *lexer {
 func newLexerWithBudget(input string, budget *parseBudget) *lexer {
 	l := &lexer{input: input, line: 1, col: 1, budget: budget}
 	l.run()
+	sort.SliceStable(l.diagnostics, func(i, j int) bool {
+		l.budget.check(1)
+		a, b := l.diagnostics[i], l.diagnostics[j]
+		return a.pos < b.pos
+	})
 	return l
 }
 
-func (l *lexer) errorf(line, col int, format string, args ...any) {
+func (l *lexer) errorf(pos, line, col int, format string, args ...any) {
 	message := fmt.Sprintf("line %d:%d: %s", line, col, fmt.Sprintf(format, args...))
 	l.budget.addOutput(len(message))
 	l.errs = append(l.errs, message)
+	l.diagnostics = append(l.diagnostics, lexicalDiagnostic{pos: pos, message: message})
 }
 
 // emit appends a token whose raw text spans [start, l.pos).
@@ -118,7 +126,7 @@ func (l *lexer) run() {
 				}
 			}
 			if depth > 0 {
-				l.errorf(startLine, startCol, "unterminated block comment")
+				l.errorf(start, startLine, startCol, "unterminated block comment")
 			}
 
 		case c == '"':
@@ -256,7 +264,7 @@ func (l *lexer) lexOperator(start, startLine, startCol int) {
 		return
 	default:
 		l.advance()
-		l.errorf(startLine, startCol, "unexpected character %q", l.input[start:l.pos])
+		l.errorf(start, startLine, startCol, "unexpected character %q", l.input[start:l.pos])
 		l.emit(TokenError, start, startLine, startCol, l.input[start:l.pos])
 		return
 	}
@@ -338,7 +346,7 @@ func (l *lexer) lexNumber(start, startLine, startCol int) {
 				l.advance()
 			}
 			if l.pos == digitsStart {
-				l.errorf(startLine, startCol, "radix-prefixed integer requires at least one digit")
+				l.errorf(start, startLine, startCol, "radix-prefixed integer requires at least one digit")
 				l.emit(TokenError, start, startLine, startCol, l.input[start:l.pos])
 				return
 			}
@@ -352,7 +360,7 @@ func (l *lexer) lexNumber(start, startLine, startCol int) {
 				l.advance()
 			}
 			if l.pos == digitsStart {
-				l.errorf(startLine, startCol, "radix-prefixed integer requires at least one digit")
+				l.errorf(start, startLine, startCol, "radix-prefixed integer requires at least one digit")
 				l.emit(TokenError, start, startLine, startCol, l.input[start:l.pos])
 				return
 			}
@@ -366,7 +374,7 @@ func (l *lexer) lexNumber(start, startLine, startCol int) {
 				l.advance()
 			}
 			if l.pos == digitsStart {
-				l.errorf(startLine, startCol, "radix-prefixed integer requires at least one digit")
+				l.errorf(start, startLine, startCol, "radix-prefixed integer requires at least one digit")
 				l.emit(TokenError, start, startLine, startCol, l.input[start:l.pos])
 				return
 			}
@@ -431,7 +439,7 @@ func (l *lexer) lexBacktickIdent(start, startLine, startCol int) {
 		val.WriteString(l.input[runeStart:l.pos])
 	}
 	if !closed {
-		l.errorf(startLine, startCol, "unterminated backtick identifier")
+		l.errorf(start, startLine, startCol, "unterminated backtick identifier")
 	}
 	l.budget.token()
 	l.tokens = append(l.tokens, Token{
@@ -488,7 +496,7 @@ func (l *lexer) lexString(start, startLine, startCol int, quote byte, raw bool) 
 		val.WriteString(l.input[runeStart:l.pos])
 	}
 	if !closed {
-		l.errorf(startLine, startCol, "unterminated string")
+		l.errorf(start, startLine, startCol, "unterminated string")
 	}
 	l.budget.token()
 	l.tokens = append(l.tokens, Token{
@@ -507,7 +515,7 @@ func (l *lexer) lexString(start, startLine, startCol int, quote byte, raw bool) 
 // are kept literally (backslash and all) so patterns like Windows paths in
 // sloppy content survive extraction.
 func (l *lexer) lexEscape(val *strings.Builder) {
-	escapeLine, escapeCol := l.line, l.col
+	escapePos, escapeLine, escapeCol := l.pos, l.line, l.col
 	l.advance() // backslash
 	if l.pos >= len(l.input) {
 		val.WriteByte('\\')
@@ -548,7 +556,7 @@ func (l *lexer) lexEscape(val *strings.Builder) {
 				payload := l.input[hexStart:hexEnd]
 				l.advance() // }
 				if len(payload) < 2 || len(payload) > 8 {
-					l.errorf(escapeLine, escapeCol, "invalid Unicode character code %q", payload)
+					l.errorf(escapePos, escapeLine, escapeCol, "invalid Unicode character code %q", payload)
 					// Keep the authored escape intact in a partial result. Replacing
 					// an invalid-width payload with a decoded rune (or U+FFFD) would
 					// make an invalid operand look like a precise string value.
@@ -563,7 +571,7 @@ func (l *lexer) lexEscape(val *strings.Builder) {
 				if utf8.ValidRune(cp) {
 					val.WriteRune(cp)
 				} else {
-					l.errorf(escapeLine, escapeCol, "invalid Unicode character code %q", payload)
+					l.errorf(escapePos, escapeLine, escapeCol, "invalid Unicode character code %q", payload)
 					val.WriteRune(utf8.RuneError)
 				}
 				return
@@ -648,7 +656,7 @@ func (l *lexer) lexTripleString(start, startLine, startCol int) {
 	}
 	if !closed {
 		contentEnd = l.pos
-		l.errorf(startLine, startCol, "unterminated raw string")
+		l.errorf(start, startLine, startCol, "unterminated raw string")
 	}
 	l.budget.token()
 	l.tokens = append(l.tokens, Token{
