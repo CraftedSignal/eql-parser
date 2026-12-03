@@ -2,6 +2,7 @@ package eql
 
 import (
 	"strings"
+	"unicode/utf8"
 )
 
 // NormalizeQuery cleans up EQL text that was pasted from documents, extracted
@@ -9,6 +10,11 @@ import (
 // changing the meaning of well-formed queries. ExtractConditions applies it
 // automatically; Parse does not.
 func NormalizeQuery(query string) string {
+	// This API cannot return an error. Preserve malformed bytes unchanged so
+	// callers cannot accidentally normalize them into a different valid query.
+	if !utf8.ValidString(query) {
+		return query
+	}
 	return normalizeQueryWithBudget(query, nil)
 }
 
