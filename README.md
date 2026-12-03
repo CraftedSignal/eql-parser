@@ -208,12 +208,15 @@ operate at their authored position in the pipeline.
 
 | `MaxSpanDuration(span) (int64, bool)` | Convert a `maxspan` value to milliseconds. |
 
-All-digit durations with explicit `ms`, `s`, `m`, `h`, or `d` units (including
-existing case-insensitive aliases) are converted exactly when their millisecond
-value fits the signed 64-bit range. Decimal durations, sub-millisecond units,
-and unitless helper inputs retain their existing conversion behavior. Parsed
-queries report a semantic error when the authored maxspan number is zero,
-decimal, or exponent notation: Elasticsearch requires a positive integer
+Parsed sequence headers accept the exact lowercase modern units `ms`, `s`,
+`m`, `h`, and `d`, plus case-sensitive legacy Endgame prefixes such as `sec`,
+`secs`, and `hr`. Exact modern `ms` takes precedence over the legacy `m` prefix.
+The standalone conversion helper remains case-insensitive and retains its
+`micros`, `nanos`, and unitless compatibility inputs; those helper-only forms
+are not accepted as parsed maxspan units. All-digit explicit-unit values are
+converted exactly when their millisecond value fits the signed 64-bit range.
+Parsed queries report a semantic error when the authored maxspan number is
+zero, decimal, or exponent notation: Elasticsearch requires a positive integer
 literal. Best-effort metadata and helper conversion remain available.
 The authored `MaxSpan` text remains available when the numeric projection does
 not fit. This is a local metadata conversion, not a backend acceptance guarantee.

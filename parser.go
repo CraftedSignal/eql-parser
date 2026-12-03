@@ -621,14 +621,42 @@ func (p *parser) parseWithMaxspan(kind SequenceKind) string {
 }
 
 func isTimeUnit(s string) bool {
-	switch strings.ToLower(s) {
-	case "ms", "s", "m", "h", "d", "micros", "nanos",
-		"sec", "secs", "second", "seconds",
-		"min", "mins", "minute", "minutes",
-		"hour", "hours", "day", "days":
+	// Elasticsearch's modern maxspan spellings are exact lowercase units.
+	// Check them before the legacy prefixes: in Endgame's prefix parser, "ms"
+	// also matches minute after its trailing s is stripped.
+	switch s {
+	case "ms", "s", "m", "h", "d":
 		return true
 	}
-	return false
+	if s == "" {
+		return false
+	}
+	_, ok := legacyMaxSpanUnit(s)
+	return ok
+}
+
+// legacyMaxSpanUnit reproduces Endgame EQL's case-sensitive unit matching:
+// it strips trailing s characters and accepts a prefix of one of these names.
+func legacyMaxSpanUnit(unit string) (string, bool) {
+	prefix := strings.TrimRight(unit, "s")
+	if prefix == "" {
+		prefix = "s"
+	}
+	for _, candidate := range []struct {
+		name string
+		unit string
+	}{
+		{"second", "second"},
+		{"minute", "minute"},
+		{"hour", "hour"},
+		{"hr", "hour"},
+		{"day", "day"},
+	} {
+		if strings.HasPrefix(candidate.name, prefix) {
+			return candidate.unit, true
+		}
+	}
+	return "", false
 }
 
 // MaxSpanDuration converts a maxspan value like "30s" or "2h" to
@@ -662,23 +690,12 @@ func MaxSpanDuration(span string) (int64, bool) {
 			i = exponentStart
 		}
 	}
+	unit := strings.ToLower(span[i:])
 	// Explicit whole-millisecond units can be multiplied exactly. Keep the
 	// decimal, sub-millisecond and unitless compatibility paths below.
-	if i > 0 && !strings.ContainsAny(span[:i], ".eE") {
-		var factor uint64
-		switch strings.ToLower(span[i:]) {
-		case "ms":
-			factor = 1
-		case "s", "sec", "secs", "second", "seconds":
-			factor = 1000
-		case "m", "min", "mins", "minute", "minutes":
-			factor = 60 * 1000
-		case "h", "hour", "hours":
-			factor = 60 * 60 * 1000
-		case "d", "day", "days":
-			factor = 24 * 60 * 60 * 1000
-		}
-		if factor != 0 {
+	if i > 0 && unit != "" && !strings.ContainsAny(span[:i], ".eE") {
+		if multiplier, ok := maxSpanMillisecondsMultiplier(unit); ok && multiplier >= 1 && math.Trunc(multiplier) == multiplier {
+			factor := uint64(multiplier)
 			value, err := strconv.ParseUint(span[:i], 10, 63)
 			if err != nil || value > uint64(math.MaxInt64)/factor {
 				return 0, false
@@ -690,23 +707,8 @@ func MaxSpanDuration(span string) (int64, bool) {
 	if err != nil {
 		return 0, false
 	}
-	var mult float64
-	switch strings.ToLower(span[i:]) {
-	case "ms":
-		mult = 1
-	case "micros":
-		mult = 0.001
-	case "nanos":
-		mult = 0.000001
-	case "s", "sec", "secs", "second", "seconds", "":
-		mult = 1000
-	case "m", "min", "mins", "minute", "minutes":
-		mult = 60 * 1000
-	case "h", "hour", "hours":
-		mult = 60 * 60 * 1000
-	case "d", "day", "days":
-		mult = 24 * 60 * 60 * 1000
-	default:
+	mult, ok := maxSpanMillisecondsMultiplier(unit)
+	if !ok {
 		return 0, false
 	}
 	ms := num * mult
@@ -714,6 +716,38 @@ func MaxSpanDuration(span string) (int64, bool) {
 		return 0, false
 	}
 	return int64(ms), true
+}
+
+// maxSpanMillisecondsMultiplier includes public helper compatibility spellings
+// (case-folded units, micros, nanos, and a bare number) as well as exact modern
+// units and legacy Endgame prefixes used by parsed maxspan clauses.
+func maxSpanMillisecondsMultiplier(unit string) (float64, bool) {
+	switch unit {
+	case "ms":
+		return 1, true
+	case "micros":
+		return 0.001, true
+	case "nanos":
+		return 0.000001, true
+	case "":
+		return 1000, true
+	}
+	canonical, ok := legacyMaxSpanUnit(unit)
+	if !ok {
+		return 0, false
+	}
+	switch canonical {
+	case "second":
+		return 1000, true
+	case "minute":
+		return 60 * 1000, true
+	case "hour":
+		return 60 * 60 * 1000, true
+	case "day":
+		return 24 * 60 * 60 * 1000, true
+	default:
+		return 0, false
+	}
 }
 
 func (p *parser) parsePipes() []*Pipe {
