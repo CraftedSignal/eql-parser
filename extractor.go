@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // MaxParseTime supplies a cooperative deadline for extraction and semantic
@@ -140,6 +141,11 @@ func extractWithBudget(query string, budget *parseBudget) (res *ParseResult) {
 	if len(query) > MaxInputSize {
 		res.ExpressionIncomplete = true
 		res.Errors = []string{ErrInputTooLarge.Error()}
+		return res
+	}
+	if !utf8.ValidString(query) {
+		res.ExpressionIncomplete = true
+		res.Errors = []string{ErrInvalidUTF8.Error()}
 		return res
 	}
 	// Normalization has a fixed number of linear passes over bounded text.

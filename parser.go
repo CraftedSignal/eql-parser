@@ -7,6 +7,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // MaxInputSize is the largest query Parse and ExtractConditions accept.
@@ -21,6 +22,9 @@ var ErrEmptyQuery = errors.New("empty query")
 
 // ErrInputTooLarge is returned when the input exceeds MaxInputSize.
 var ErrInputTooLarge = errors.New("input exceeds maximum size")
+
+// ErrInvalidUTF8 is returned when query text contains malformed UTF-8.
+var ErrInvalidUTF8 = errors.New("query contains invalid UTF-8")
 
 // Parse parses a single EQL statement and returns its AST. The parser is
 // tolerant: it recovers from many errors and still produces a partial AST,
@@ -66,6 +70,9 @@ func ParseExpressionContext(ctx context.Context, input string) (expression Expr,
 	if len(input) > MaxInputSize {
 		return nil, ErrInputTooLarge
 	}
+	if !utf8.ValidString(input) {
+		return nil, ErrInvalidUTF8
+	}
 	lex := newLexerWithBudget(input, budget)
 	p := &parser{toks: lex.tokens, errs: lex.errs, budget: budget, lexical: lex.diagnostics, completeness: newParseCompleteness()}
 	if p.cur().Type == TokenEOF {
@@ -91,6 +98,9 @@ func parseTolerantWithBudget(query string, budget *parseBudget, completeness ...
 	budget.check(0)
 	if len(query) > MaxInputSize {
 		return &Query{}, []string{ErrInputTooLarge.Error()}, ErrInputTooLarge
+	}
+	if !utf8.ValidString(query) {
+		return &Query{}, []string{ErrInvalidUTF8.Error()}, ErrInvalidUTF8
 	}
 	lex := newLexerWithBudget(query, budget)
 	p := &parser{toks: lex.tokens, errs: lex.errs, budget: budget, lexical: lex.diagnostics, completeness: newParseCompleteness()}
