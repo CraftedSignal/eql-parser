@@ -109,14 +109,21 @@ func TestLargeCorpus(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for q := range ch {
+				if t.Failed() {
+					continue
+				}
 				func() {
 					defer func() {
 						if r := recover(); r != nil {
+							t.Errorf("corpus escaping panic input_bytes=%d input=%q: %v", len(q.Query), q.Query, r)
 							atomic.AddInt64(&panics, 1)
 						}
 					}()
 					start := time.Now()
 					res := ExtractConditions(q.Query)
+					if !corpusRecoveryOK(t, q.Query, res.Errors) {
+						return
+					}
 					atomic.AddInt64(&parseTimeNS, int64(time.Since(start)))
 					atomic.AddInt64(&total, 1)
 					atomic.AddInt64(&conditions, int64(len(res.Conditions)))

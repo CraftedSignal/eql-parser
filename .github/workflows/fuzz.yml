@@ -100,3 +100,64 @@ jobs:
           path: ${{ runner.temp }}/fuzz-artifact/
           if-no-files-found: error
           retention-days: 7
+
+  structured-stress:
+    name: Replayable structured stress
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GOWORK: 'off'
+      GOFLAGS: -mod=readonly
+      EQL_STRESS: '1'
+      EQL_STRESS_SEED: ${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Run original structured and mutation recipes
+        id: stress
+        run: |
+          artifact="$RUNNER_TEMP/structured-stress"
+          mkdir -p "$artifact"
+          export GOCACHE="$RUNNER_TEMP/stress-go-build" GOMODCACHE="$RUNNER_TEMP/stress-go-mod"
+          printf 'GOWORK=off EQL_STRESS=1 EQL_STRESS_SEED=%s go test . -json -run "^(TestParserStress|TestMutationStress)$" -count=1 -timeout=10m\n' "$EQL_STRESS_SEED" > "$artifact/command.txt"
+          git rev-parse HEAD > "$artifact/revision.txt"
+          go version > "$artifact/go-version.txt"
+          set +e
+          go test . -json -run '^(TestParserStress|TestMutationStress)$' -count=1 -timeout=10m > "$artifact/tests.jsonl" 2>&1
+          result=$?
+          set -e
+          echo "$result" > "$artifact/exit-code.txt"
+          python3 - "$artifact" <<'PY'
+          import json, os, pathlib, sys
+          artifact = pathlib.Path(sys.argv[1])
+          report = {
+              "seed": os.environ["EQL_STRESS_SEED"],
+              "structured_cases": 100000,
+              "mutation_bases": 94,
+              "mutations_per_base": 2000,
+              "mutation_cases": 188000,
+              "revision": (artifact / "revision.txt").read_text().strip(),
+              "go_version": (artifact / "go-version.txt").read_text().strip(),
+              "command": (artifact / "command.txt").read_text().strip(),
+              "exit_code": int((artifact / "exit-code.txt").read_text()),
+              "workflow_url": f'{os.environ["GITHUB_SERVER_URL"]}/{os.environ["GITHUB_REPOSITORY"]}/actions/runs/{os.environ["GITHUB_RUN_ID"]}',
+              "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "failure_inputs": "Full escaped original bytes and recipe metadata in tests.jsonl; these structured failures are not Go native corpus files.",
+          }
+          (artifact / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+          PY
+          cat "$artifact/tests.jsonl"
+          exit "$result"
+      - name: Retain structured replay evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: structured-stress-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/structured-stress/
+          if-no-files-found: error
+          retention-days: 7

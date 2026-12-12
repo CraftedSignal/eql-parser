@@ -65,14 +65,20 @@ func TestRealCorpus(t *testing.T) {
 	var failures []string
 
 	for _, q := range queries {
+		if t.Failed() {
+			return
+		}
 		func() {
 			defer func() {
 				if r := recover(); r != nil {
 					panics++
-					t.Errorf("PANIC on %s: %v", q.Name, r)
+					t.Errorf("corpus escaping panic input_bytes=%d input=%q: %v", len(q.Query), q.Query, r)
 				}
 			}()
 			res := ExtractConditions(q.Query)
+			if !corpusRecoveryOK(t, q.Query, res.Errors) {
+				return
+			}
 			for i, c := range res.Conditions {
 				if c.Field == "" || c.Operator == "" {
 					t.Errorf("%s: malformed condition %d: %+v", q.Name, i, c)

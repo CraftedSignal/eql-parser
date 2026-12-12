@@ -5,114 +5,34 @@ import (
 	"math/rand"
 	"strings"
 	"testing"
-	"time"
 )
 
 // TestParserStress generates a large volume of random structured queries and
 // verifies the parser never panics and always returns well-formed results.
 func TestParserStress(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping stress test in short mode")
-	}
-	seed := time.Now().UnixNano()
+	seed := structuredStressSeed(t)
 	rng := rand.New(rand.NewSource(seed))
-	t.Logf("seed: %d", seed)
-
 	const iterations = 100_000
-	var (
-		panics       int
-		parseErrors  int
-		withConds    int
-		panicSamples []string
-	)
-
+	t.Logf("recipe=structured seed=%d cases=%d short=%t", seed, iterations, testing.Short())
 	for i := 0; i < iterations; i++ {
 		query := generateStressQuery(rng)
-		func() {
-			defer func() {
-				if r := recover(); r != nil {
-					panics++
-					if len(panicSamples) < 10 {
-						panicSamples = append(panicSamples, fmt.Sprintf("%q: %v", truncate(query, 100), r))
-					}
-				}
-			}()
-			res := ExtractConditions(query)
-			if len(res.Errors) > 0 {
-				parseErrors++
-			}
-			if len(res.Conditions) > 0 {
-				withConds++
-			}
-			for _, c := range res.Conditions {
-				if c.Field == "" || c.Operator == "" {
-					t.Fatalf("malformed condition from %q: %+v", query, c)
-				}
-			}
-		}()
-	}
-
-	t.Logf("iterations=%d panics=%d parse_errors=%d (%.1f%%) with_conditions=%d (%.1f%%)",
-		iterations, panics, parseErrors, float64(parseErrors)*100/iterations,
-		withConds, float64(withConds)*100/iterations)
-
-	if panics > 0 {
-		t.Errorf("parser panicked %d times", panics)
-		for _, s := range panicSamples {
-			t.Logf("  panic: %s", s)
-		}
+		checkRobustQuery(t, query, fmt.Sprintf("test=TestParserStress family=structured seed=%d index=%d", seed, i), false)
 	}
 }
 
-// TestMutationStress mutates known-good queries in hostile ways (truncation,
-// byte flips, quote/bracket surgery) and verifies robustness.
+// TestMutationStress retains the original seed ordering and mutation recipe.
 func TestMutationStress(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping mutation stress in short mode")
-	}
-	seed := time.Now().UnixNano()
+	seed := structuredStressSeed(t)
 	rng := rand.New(rand.NewSource(seed))
-	t.Logf("seed: %d", seed)
-
 	seeds := append([]string{}, fuzzSeeds...)
 	seeds = append(seeds, roundTripQueries...)
 	seeds = append(seeds, realWorldQueries...)
-
 	const perSeed = 2000
-	panics := 0
-	var panicSamples []string
-
-	for _, base := range seeds {
+	t.Logf("recipe=mutation seed=%d bases=%d per_base=%d cases=%d short=%t", seed, len(seeds), perSeed, len(seeds)*perSeed, testing.Short())
+	for baseIndex, base := range seeds {
 		for i := 0; i < perSeed; i++ {
 			mutated := mutate(rng, base)
-			func() {
-				defer func() {
-					if r := recover(); r != nil {
-						panics++
-						if len(panicSamples) < 10 {
-							panicSamples = append(panicSamples, fmt.Sprintf("%q: %v", truncate(mutated, 100), r))
-						}
-					}
-				}()
-				res := ExtractConditions(mutated)
-				for _, c := range res.Conditions {
-					if c.Field == "" || c.Operator == "" {
-						t.Fatalf("malformed condition from mutation %q: %+v", mutated, c)
-					}
-				}
-				// Also stress the standalone AST parser and renderer.
-				if q, err := Parse(mutated); err == nil && q != nil {
-					_ = q.String()
-				}
-			}()
-		}
-	}
-
-	t.Logf("mutations=%d panics=%d", len(seeds)*perSeed, panics)
-	if panics > 0 {
-		t.Errorf("mutation stress panicked %d times", panics)
-		for _, s := range panicSamples {
-			t.Logf("  panic: %s", s)
+			checkRobustQuery(t, mutated, fmt.Sprintf("test=TestMutationStress family=mutation seed=%d base_index=%d index=%d base=%q", seed, baseIndex, i, base), true)
 		}
 	}
 }

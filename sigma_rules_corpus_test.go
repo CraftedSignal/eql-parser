@@ -59,13 +59,20 @@ func TestSigmaTranslatedEQLCorpus(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for q := range ch {
+				if t.Failed() {
+					continue
+				}
 				func() {
 					defer func() {
 						if r := recover(); r != nil {
+							t.Errorf("corpus escaping panic input_bytes=%d input=%q: %v", len(q), q, r)
 							atomic.AddInt64(&panics, 1)
 						}
 					}()
 					res := ExtractConditions(q)
+					if !corpusRecoveryOK(t, q, res.Errors) {
+						return
+					}
 					atomic.AddInt64(&total, 1)
 					if len(res.Errors) == 0 {
 						atomic.AddInt64(&clean, 1)

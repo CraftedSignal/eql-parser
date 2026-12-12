@@ -2,17 +2,13 @@ package eql
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 )
 
 func hasRecoveredParserPanic(diagnostics []string) bool {
-	for _, diagnostic := range diagnostics {
-		if strings.HasPrefix(diagnostic, "parser panic: ") {
-			return true
-		}
-	}
-	return false
+	return recoveredParserFailure(diagnostics) != nil
 }
 
 func TestFuzzRejectsRecoveredParserPanic(t *testing.T) {
@@ -74,6 +70,48 @@ func TestFuzzAllowsExpectedDiagnostics(t *testing.T) {
 	for _, diagnostics := range [][]string{nil, {`unexpected token "parser panic: quoted"`}, {"parser panic:"}} {
 		if hasRecoveredParserPanic(diagnostics) {
 			t.Errorf("ordinary diagnostic mistaken for an internal failure: %v", diagnostics)
+		}
+	}
+}
+
+// recoveredParserFailure is the shared boundary for robustness/corpus checks.
+func recoveredParserFailure(diagnostics []string) error {
+	for _, diagnostic := range diagnostics {
+		if strings.HasPrefix(diagnostic, "parser panic: ") {
+			return fmt.Errorf("recovered internal failure: %s", diagnostic)
+		}
+	}
+	return nil
+}
+
+func TestRobustnessRejectsActualRecovery(t *testing.T) {
+	recovered := extractWithBudget(`process where a == 1`, newParseBudget(panickingContext{context.Background()}))
+	for name, diagnostics := range map[string][]string{
+		"extraction":       recovered.Errors,
+		"semantic":         semanticFromExtraction(recovered).Errors,
+		"later diagnostic": append([]string{"ordinary syntax error"}, recovered.Errors...),
+	} {
+		err := recoveredParserFailure(diagnostics)
+		if err == nil || !strings.Contains(err.Error(), recovered.Errors[0]) {
+			t.Errorf("%s: recovery accepted/lost diagnostic: %v", name, err)
+		}
+	}
+}
+
+func TestRobustnessAllowsExpectedDiagnostics(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, result := range map[string]*ParseResult{
+		"syntax":      ExtractConditions(`process where a ==`),
+		"quoted text": ExtractConditions(`process where a == "parser panic: quoted" and`),
+		"cancel":      ExtractConditionsContext(ctx, `process where a == 1`),
+		"input limit": ExtractConditions(strings.Repeat("x", MaxInputSize+1)),
+	} {
+		if len(result.Errors) == 0 {
+			t.Fatalf("%s: missing control diagnostic", name)
+		}
+		if err := recoveredParserFailure(result.Errors); err != nil {
+			t.Fatalf("%s: %v", name, err)
 		}
 	}
 }

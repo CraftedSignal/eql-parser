@@ -95,3 +95,47 @@ Start one scoped fix from a unique reproducer or a documented contract gap.
 Reuse existing evidence before adding a new corpus or oracle. Exhaust a finite
 query domain deterministically when practical; reserve mutation for broader
 input domains. Preserve original failures and exact toolchain details.
+
+
+## Deterministic recipes and replayable structured stress
+
+Ordinary and short tests both run `TestStructuredRecipeSmoke`. Its named source
+retention map covers all 94 original base seeds, the eight leaf alternatives,
+optional fields and literal pools, numeric endpoints, category choices,
+Boolean/grouping and depth boundaries, correlation shapes, pipe families and
+all eight mutation families at deliberate byte sites. It checks extraction,
+analysis, and standalone Parse/String robustness. It is not a random sample,
+a backend semantic oracle, exhaustive EQL enumeration, or a claim of equal
+random failure discovery. Independent truth tables, the 128-model Boolean
+oracle, 3000 raw-literal checks and corpus/reference gates remain separate.
+
+The retained generators and RNG expressions are unchanged. `TestParserStress`
+runs 100000 structured queries. `TestMutationStress` runs 2000 mutations of
+each of 25 fuzz seeds, 25 round-trip seeds and 44 real-world seeds: 188000
+iterations. Both tests skip unless `EQL_STRESS=1`, including in normal mode.
+Opting in with `-short` still runs their full original counts. The local default
+seed is 12022026; `EQL_STRESS_SEED` accepts a signed decimal int64 override.
+Both tests initialize their own RNG from that same seed. Reproduce with:
+
+```sh
+GOWORK=off EQL_STRESS=1 EQL_STRESS_SEED=12022026 \
+  go test . -json -run '^(TestParserStress|TestMutationStress)$' -count=1 -timeout=10m
+```
+
+The existing scheduled/manual fuzz workflow adds an independent
+`structured-stress` job, using the workflow run ID as its seed. It uploads
+`structured-stress-<run>-<attempt>` for seven days, including the exact command,
+revision, actual Go version, exit code, recipe counts, metadata and raw JSON
+output, on success or failure. Each failing input retains its full escaped
+original bytes, family, index, seed and mutation base/index. This output is a
+structured replay record, not a native Go fuzz corpus file. Check out the recorded
+revision and run `command.txt` with the recorded toolchain to replay.
+
+The shared test-only checker rejects the reserved `parser panic: ` error channel
+in extraction and analysis, and reports escaping panics immediately. Corpus
+robustness wrappers reject that same channel before aggregate parse statistics;
+ordinary syntax, cancellation and limit diagnostics remain allowed. Existing
+native bounds (including empty input), the extraction eight-second check and
+both native targets remain unchanged. `make fuzz` excludes ordinary tests from
+its mutation prelude, matching the existing native CI commands. No EQL runtime
+savings have been measured by this source restructuring.

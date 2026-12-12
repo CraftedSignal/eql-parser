@@ -2,7 +2,6 @@ package eql
 
 import (
 	"testing"
-	"time"
 )
 
 // fuzzSeeds are inputs exercising every corner of the grammar, used to seed
@@ -45,44 +44,7 @@ func FuzzExtractConditions(f *testing.F) {
 		if len(query) > 100_000 {
 			return
 		}
-		start := time.Now()
-		res := ExtractConditions(query)
-		if elapsed := time.Since(start); elapsed > 8*time.Second {
-			t.Errorf("extraction took %s for %q", elapsed, truncate(query, 80))
-		}
-		if res == nil {
-			t.Fatal("nil result")
-		}
-		if hasRecoveredParserPanic(res.Errors) {
-			t.Fatalf("recovered parser panic: %v", res.Errors)
-		}
-		semantic := AnalyzeQuery(query)
-		if semantic == nil {
-			t.Fatal("nil semantic result")
-		}
-		if hasRecoveredParserPanic(semantic.Errors) {
-			t.Fatalf("semantic analysis retained recovered parser panic: %v", semantic.Errors)
-		}
-		if res.Conditions == nil {
-			t.Error("Conditions slice is nil")
-		}
-		for i, c := range res.Conditions {
-			if c.Field == "" {
-				t.Errorf("condition %d has empty field", i)
-			}
-			if c.Operator == "" {
-				t.Errorf("condition %d has empty operator", i)
-			}
-			if c.LogicalOp != "" && c.LogicalOp != "AND" && c.LogicalOp != "OR" {
-				t.Errorf("condition %d has invalid logical op %q", i, c.LogicalOp)
-			}
-		}
-		// Every join key and category must also appear well-formed.
-		for _, cat := range res.EventCategories {
-			if cat == "" {
-				t.Error("empty event category recorded")
-			}
-		}
+		checkRobustQuery(t, query, "native FuzzExtractConditions", false)
 	})
 }
 
