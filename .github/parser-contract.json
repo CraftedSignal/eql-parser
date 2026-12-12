@@ -19,9 +19,10 @@
     "token_limit_test.go": "0ce06bb11cf895ed809267d819146caa21dae6e4ba66b41d4b58e6bc335a857e",
     "generated_boolean_oracle_test.go": "bdfb91f5bd77b4b2b7b4b4965a0ab33c82e3a4dcfcb0d957de9e110710a0ca1a",
     "cmd/generated-corpus/sigma_wildcard_native_test.go": "904947751fbcb3c0a3fe6dfb58537e078aab27d2eeda1de27281b6e09d6d30df",
-    "fuzz_recovery_test.go": "7b1b4ef3c2111e5ee13d73800d242a13b9777e688502b13fae3f3b8c62789924",
-    "fuzz_test.go": "a39425da9a6ca544d14e9a35d3dfef928875c240b6cd63eb07d1ae786d37ee5f",
-    ".github/workflows/test.yml": "c23f38b18feb210cbb09098a1dec1a53a4eaacd6d1c49d8e201ef366574b4080"
+    "fuzz_recovery_test.go": "f5e737e187d0d3786533429dc72fc689c51e23a51586c992da5a7c9913b6c8d8",
+    "fuzz_test.go": "1bf531b1aaaf327c457cdbca3f0533fbc48e6c97de3bab4c5a6286ff6ce7c521",
+    ".github/workflows/test.yml": "c23f38b18feb210cbb09098a1dec1a53a4eaacd6d1c49d8e201ef366574b4080",
+    "docs/FUZZING.md": "14614422a6d6c96b1498a6f50e17265db2c8743c61be3a71591ca6ed015024a2"
   },
   "capabilities": [
     {
@@ -236,17 +237,17 @@
         {
           "path": "fuzz_recovery_test.go",
           "symbol": "TestFuzzRejectsRecoveredParserPanic",
-          "what_it_asserts": "The real extraction recovery boundary produces a panic diagnostic rejected by the same prefix predicate used by FuzzExtractConditions, including later diagnostic items."
+          "what_it_asserts": "The real extraction recovery boundary produces a panic diagnostic rejected by the shared errors-only prefix predicate, including after semantic projection and in later diagnostic items; this does not inject a late semantic conversion panic."
         },
         {
           "path": "fuzz_recovery_test.go",
           "symbol": "TestFuzzAllowsExpectedDiagnostics",
-          "what_it_asserts": "Malformed, quoted diagnostic text, canceled and oversized public extraction controls remain allowed by the reserved-prefix detector."
+          "what_it_asserts": "Malformed, quoted diagnostic text, canceled and oversized public extraction and analysis controls remain allowed by the reserved-prefix detector."
         },
         {
           "path": "fuzz_test.go",
           "symbol": "FuzzExtractConditions",
-          "what_it_asserts": "Native extraction mutation fails on reserved recovered-panic diagnostics as well as exposed panics and existing shape/time assertions."
+          "what_it_asserts": "The existing native target invokes extraction and AnalyzeQuery on bounded inputs, rejecting nil results and reserved recovered extraction panic diagnostics; exposed semantic panics fail Go fuzz automatically. Shared seeds include a filter after head and correlation forms; extraction shape/time assertions remain."
         },
         {
           "path": ".github/workflows/test.yml",
@@ -257,6 +258,11 @@
           "path": ".github/workflows/test.yml",
           "symbol": "test",
           "what_it_asserts": "The protected test status always aggregates parser-checks and generated-corpus, succeeding only when both report success."
+        },
+        {
+          "path": "fuzz_recovery_test.go",
+          "symbol": "TestFuzzSemanticPanicPropagates",
+          "what_it_asserts": "An existing context that panics at budget checks makes the real analyzeWithBudget semantic recovery boundary re-panic unexpectedly. This internal-boundary automatic fuzz-failure channel is separate from recovered extraction diagnostics and does not isolate a late conversion panic or exercise the public context wrapper."
         }
       ],
       "evidence_strength": [

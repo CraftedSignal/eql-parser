@@ -8,6 +8,20 @@ release checks are unchanged.
 
 Targets: `FuzzExtractConditions`, `FuzzParse`.
 
+`FuzzExtractConditions` calls both `ExtractConditions` and `AnalyzeQuery` on
+its bounded string inputs. This reaches semantic expression and correlation-term
+conversion as well as extraction; shared seeds include a filter after `head`.
+Both results must be nonnil, and each diagnostic list is checked for the reserved
+`parser panic: ` item prefix produced by extraction recovery. Ordinary syntax,
+resource-limit and cancellation diagnostics remain valid outcomes. Unexpected
+panics exposed by semantic conversion fail native Go fuzzing automatically;
+production recovery behavior is unchanged. The internal semantic panic control
+uses a context that panics at budget checks and does not isolate late conversion.
+
+`FuzzParse` retains its AST rendering and clean-parse idempotence checks. These
+path and robustness checks do not establish Boolean meaning or backend execution
+equivalence; independent bounded semantic oracles provide their separate evidence.
+
 Go 1.26.12 includes the fix for the fuzz coordinator race that could report a
 false `context deadline exceeded` when `-fuzztime` expires
 ([Go issue #75804](https://github.com/golang/go/issues/75804)).
