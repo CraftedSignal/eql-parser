@@ -6,7 +6,17 @@
     "semantic_truth_table_test.go": "78e24e7f0da1e065d5c69773598426fd36997737debfc6431433908f40814488",
     "correlation_filter_expression_test.go": "a51147c4f5d7c5b8330e91548a547b528778843e95752b7ddc5c7baf9eefa68c",
     "resource_limits_test.go": "0cad3649d13648f60a0b82aea52f303e1776946ccdbdba3892a3c7d37d71f28d",
-    ".github/workflows/fuzz.yml": "b14fe887bec34791e2f20d63ed43c268e1cd30b1522c56e9793e095ecc60b245"
+    ".github/workflows/fuzz.yml": "b14fe887bec34791e2f20d63ed43c268e1cd30b1522c56e9793e095ecc60b245",
+    "AGENTS.md": "9305cf9c54dfdddf258aaad24556eb3b96cb44cbca6029e30a1bdb36ec44fed5",
+    "expression_incomplete_test.go": "0140f32e164a0b1fbeae5bdc985aa4ab7722bf670e457bec67e2a87f2e4dc346",
+    "context_limits_test.go": "77421252ef72b11eff146dd11af6be3d0e28d1fbf5e0d7dcb99aa0b2a904d892",
+    "semantic_limits_test.go": "da3de22f69831d7d6bff0b568fe62ac7c435a39cfc9a42e9fbc15983b6528624",
+    "concurrency_test.go": "f33f2d6dacf8ccca0f815c2d63fac95221a485db16648cee8f7245c34353825f",
+    "token_limit_test.go": "0ce06bb11cf895ed809267d819146caa21dae6e4ba66b41d4b58e6bc335a857e",
+    "generated_boolean_oracle_test.go": "bdfb91f5bd77b4b2b7b4b4965a0ab33c82e3a4dcfcb0d957de9e110710a0ca1a",
+    "cmd/generated-corpus/sigma_wildcard_native_test.go": "904947751fbcb3c0a3fe6dfb58537e078aab27d2eeda1de27281b6e09d6d30df",
+    "fuzz_recovery_test.go": "7b1b4ef3c2111e5ee13d73800d242a13b9777e688502b13fae3f3b8c62789924",
+    "fuzz_test.go": "a39425da9a6ca544d14e9a35d3dfef928875c240b6cd63eb07d1ae786d37ee5f"
   },
   "capabilities": [
     {
@@ -101,13 +111,28 @@
           "path": "correlation_filter_expression_test.go",
           "symbol": "TestCorrelationFilterRepeatedUntilAndSampleDiagnostics",
           "what_it_asserts": "An unsupported sample pipeline keeps the required diagnostic while retaining best-effort body/filter metadata."
+        },
+        {
+          "path": "expression_incomplete_test.go",
+          "symbol": "TestExpressionIncompleteRecovery",
+          "what_it_asserts": "Damaged event/filter/correlation syntax produces errors, incompleteness and no root through all four public/context APIs and JSON."
+        },
+        {
+          "path": "expression_incomplete_test.go",
+          "symbol": "TestExpressionIncompleteHealthySiblings",
+          "what_it_asserts": "Healthy nested siblings preserve their independent complete expressions."
+        },
+        {
+          "path": "expression_incomplete_test.go",
+          "symbol": "TestExpressionIncompleteJSONRoundTrip",
+          "what_it_asserts": "JSON round-trip and semantic conversion cannot resurrect an incomplete root and retain child ownership."
         }
       ],
       "evidence_strength": [
         "syntax",
         "shape"
       ],
-      "remaining_gap": "ExpressionIncomplete recovery/propagation tests were outside the three-file sample; accepted syntax and retained metadata do not establish backend support or executable predicate truth."
+      "remaining_gap": "Bounded source-recovery, sibling ownership and JSON/conversion propagation are directly tested; opaque function and backend/temporal execution remain outside this guarantee."
     },
     {
       "id": "eql.resource-bounds",
@@ -124,13 +149,48 @@
           "path": "resource_limits_test.go",
           "symbol": "TestExtractionLimitDoesNotAffectAnotherCall",
           "what_it_asserts": "A condition-budget failure in one internal extraction does not contaminate the next normal extraction."
+        },
+        {
+          "path": "context_limits_test.go",
+          "symbol": "TestExtractionResourceBudgets",
+          "what_it_asserts": "Injected work, token, node, condition and output budgets report their resource and return no partial conditions or expression."
+        },
+        {
+          "path": "context_limits_test.go",
+          "symbol": "TestCancellationStopsInFlightLexing",
+          "what_it_asserts": "A deterministic context cancels during real lexer checkpoints and stops work without conditions."
+        },
+        {
+          "path": "context_limits_test.go",
+          "symbol": "TestSequenceSubqueriesShareExtractionBudget",
+          "what_it_asserts": "Sequence terms share the condition budget rather than resetting it."
+        },
+        {
+          "path": "semantic_limits_test.go",
+          "symbol": "TestSemanticConversionSharesCallBudget",
+          "what_it_asserts": "Semantic conversion consumes the extraction call budget and withholds partial output on exhaustion."
+        },
+        {
+          "path": "semantic_limits_test.go",
+          "symbol": "TestAnalyzeQueryContextCanceled",
+          "what_it_asserts": "Canceled analysis returns diagnostics without conditions, expression or sequence."
+        },
+        {
+          "path": "concurrency_test.go",
+          "symbol": "TestConcurrentCallIsolation",
+          "what_it_asserts": "Eight bounded workers interleave ordinary and sequence parsing, extraction, semantic analysis, cancellation and condition-budget failures without sharing results or allowances."
+        },
+        {
+          "path": "token_limit_test.go",
+          "symbol": "TestTokenLimitCountsEveryTokenForm",
+          "what_it_asserts": "All listed quoted, optional, raw, escaped-identifier and function token forms count against MaxTokens."
         }
       ],
       "evidence_strength": [
         "robustness",
         "shape"
       ],
-      "remaining_gap": "Sampled tests establish allocation behavior and request isolation, not every documented limit threshold or atomic cancellation path; no tests were run in this inventory."
+      "remaining_gap": "These bounded controls cover injected budgets, cancellation, token forms and call isolation; cooperative limits do not establish hard CPU, heap or wall-clock preemption guarantees."
     },
     {
       "id": "eql.reference-semantic-automation",
@@ -147,13 +207,49 @@
           "path": "correlation_filter_expression_test.go",
           "symbol": "TestFilterLeafStagesAcrossPublicModels",
           "what_it_asserts": "Parser/semantic trees preserve stage metadata through JSON serialization."
+        },
+        {
+          "path": "generated_boolean_oracle_test.go",
+          "symbol": "TestGeneratedBooleanSemanticOracle",
+          "what_it_asserts": "Independent generated source models supply Boolean expectations for 128 bounded cases and all sixteen present non-null string assignments through extraction, semantic conversion, rendering and JSON with separate sequence-term scopes."
+        },
+        {
+          "path": "generated_boolean_oracle_test.go",
+          "symbol": "TestGeneratedBooleanOracleRejectsMutations",
+          "what_it_asserts": "Connector, grouping, NOT-scope and sequence-predicate changes pass the flat signature gate but fail the bounded Boolean gate."
+        },
+        {
+          "path": "generated_boolean_oracle_test.go",
+          "symbol": "TestGeneratedBooleanVocabularyFailsClosed",
+          "what_it_asserts": "Unsupported operators, typed operands, semantic flags and mixed nodes cannot silently enter the Boolean interpreter."
+        },
+        {
+          "path": "cmd/generated-corpus/sigma_wildcard_native_test.go",
+          "symbol": "TestSigmaWildcardNativeEngines",
+          "what_it_asserts": "Opt-in native validation passes generated and reparsed EQL operands to Java and pinned Lucene, with explicit paths, artifact hash, timeout and bounded diagnostics."
+        },
+        {
+          "path": "fuzz_recovery_test.go",
+          "symbol": "TestFuzzRejectsRecoveredParserPanic",
+          "what_it_asserts": "The real extraction recovery boundary produces a panic diagnostic rejected by the same prefix predicate used by FuzzExtractConditions, including later diagnostic items."
+        },
+        {
+          "path": "fuzz_recovery_test.go",
+          "symbol": "TestFuzzAllowsExpectedDiagnostics",
+          "what_it_asserts": "Malformed, quoted diagnostic text, canceled and oversized public extraction controls remain allowed by the reserved-prefix detector."
+        },
+        {
+          "path": "fuzz_test.go",
+          "symbol": "FuzzExtractConditions",
+          "what_it_asserts": "Native extraction mutation fails on reserved recovered-panic diagnostics as well as exposed panics and existing shape/time assertions."
         }
       ],
       "evidence_strength": [
         "semantic",
-        "shape"
+        "shape",
+        "robustness"
       ],
-      "remaining_gap": "Documented generated 128-model oracle, corpus and native reference tooling were not inspected; tested Boolean domains and structural JSON/rendering properties do not constitute live backend or temporal execution equivalence."
+      "remaining_gap": "Generated Boolean truth and native regex-engine checks cover their declared bounded subsets, not live Elasticsearch or temporal execution. The optional Java/Lucene check is not run by ordinary root-module tests; short mutation smoke runs are observability checks, not exhaustive coverage."
     }
   ],
   "fuzz_targets": [
