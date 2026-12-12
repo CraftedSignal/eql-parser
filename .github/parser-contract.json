@@ -1,0 +1,163 @@
+{
+  "schema_version": 1,
+  "language": "eql",
+  "evidence_files": {
+    "README.md": "bc2d82815a225d03e78d208dbeba8860b4e5ecfcc9dc30b9677771186dcd59ec",
+    "semantic_truth_table_test.go": "78e24e7f0da1e065d5c69773598426fd36997737debfc6431433908f40814488",
+    "correlation_filter_expression_test.go": "a51147c4f5d7c5b8330e91548a547b528778843e95752b7ddc5c7baf9eefa68c",
+    "resource_limits_test.go": "0cad3649d13648f60a0b82aea52f303e1776946ccdbdba3892a3c7d37d71f28d",
+    ".github/workflows/fuzz.yml": "b14fe887bec34791e2f20d63ed43c268e1cd30b1522c56e9793e095ecc60b245"
+  },
+  "capabilities": [
+    {
+      "id": "eql.boolean-literals",
+      "contract": "Complete predicate trees preserve Boolean meaning and scalar/value leaves, while typed RHS distinguishes literal kinds and legacy flat Conditions remain best effort.",
+      "declared_status": "supported",
+      "doc_ref": "README.md:42-51; README.md:244-300",
+      "evidence": [
+        {
+          "path": "semantic_truth_table_test.go",
+          "symbol": "TestEventPredicateTruthTables",
+          "what_it_asserts": "Independent expected functions check precedence, grouping, NOT, constants and Boolean laws across 16 assignments, quoted field renaming and inserted comments."
+        },
+        {
+          "path": "semantic_truth_table_test.go",
+          "symbol": "TestMembershipPredicateTruthTables",
+          "what_it_asserts": "Membership, case-insensitive membership, inequality and negation are compared with independent expected results."
+        },
+        {
+          "path": "semantic_truth_table_test.go",
+          "symbol": "TestOptionalPresenceTruthTables",
+          "what_it_asserts": "Explicit optional ==null/!=null predicates distinguish missing, null, empty and present values under combinations and NOT."
+        }
+      ],
+      "evidence_strength": [
+        "semantic"
+      ],
+      "remaining_gap": "This oracle excludes ordinary nullable comparisons, multivalued fields and opaque functions; its evaluator explicitly rejects structured value predicates, so it does not certify every typed/computed operand's execution meaning."
+    },
+    {
+      "id": "eql.correlation-scope",
+      "contract": "Sequence/join/sample metadata retains independent term scopes, missing/until terms, join keys and multiplicity, while semantic roots project only positive predicates and filter stages.",
+      "declared_status": "supported",
+      "doc_ref": "README.md:88-156",
+      "evidence": [
+        {
+          "path": "correlation_filter_expression_test.go",
+          "symbol": "TestCorrelationFilterRootPreservesPositiveSteps",
+          "what_it_asserts": "Sequence/join semantic roots retain positive-step Boolean groups and filter predicates."
+        },
+        {
+          "path": "correlation_filter_expression_test.go",
+          "symbol": "TestCorrelationFilterRootMissingUntilScalarValue",
+          "what_it_asserts": "Missing/until predicates do not leak into semantic root and positive/scalar/value leaves remain."
+        },
+        {
+          "path": "correlation_filter_expression_test.go",
+          "symbol": "TestCorrelationFilterRepeatedUntilAndSampleDiagnostics",
+          "what_it_asserts": "Repeated until normalizes into a positive repeated step plus final until; sample pipe errors remain alongside best-effort projections."
+        }
+      ],
+      "evidence_strength": [
+        "shape",
+        "syntax"
+      ],
+      "remaining_gap": "These assertions inspect structural projection and diagnostics, not temporal ordering, absence, expiration, or event-stream execution; README expressly says Boolean roots do not encode those semantics."
+    },
+    {
+      "id": "eql.pipeline-stages",
+      "contract": "Ordered pipes and 1-based filter leaf PipeStage metadata must be honored because downstream filters operate after preceding limits, deduplication or aggregation.",
+      "declared_status": "supported",
+      "doc_ref": "README.md:31-32; README.md:109-124",
+      "evidence": [
+        {
+          "path": "correlation_filter_expression_test.go",
+          "symbol": "TestFilterLeafStagesAcrossPublicModels",
+          "what_it_asserts": "Condition/scalar/value leaf stages, ordered descriptors, context API parity and JSON round trips preserve filters around head."
+        },
+        {
+          "path": "correlation_filter_expression_test.go",
+          "symbol": "TestFilterStagesAfterReducingPipes",
+          "what_it_asserts": "Filters after head/unique/count retain stage 3 and both scalar/value predicates in the semantic tree."
+        },
+        {
+          "path": "correlation_filter_expression_test.go",
+          "symbol": "TestFilterStageRemappingDoesNotDeduplicateAcrossStages",
+          "what_it_asserts": "Condition remapping retains separate stage1/stage3 leaves even when both map to the same flat condition index."
+        }
+      ],
+      "evidence_strength": [
+        "shape"
+      ],
+      "remaining_gap": "The ordered stage and cross-stage remapping contract is directly asserted. A backend event executor would test responsibilities explicitly excluded from this parser projection and is not required by this contract."
+    },
+    {
+      "id": "eql.completeness-unsupported",
+      "contract": "Extraction is permissive and best effort with Errors and ExpressionIncomplete governing safe use, while execution, function result evaluation and regex matching are outside scope.",
+      "declared_status": "partial",
+      "doc_ref": "README.md:302-304; README.md:444-468; README.md:474-489",
+      "evidence": [
+        {
+          "path": "correlation_filter_expression_test.go",
+          "symbol": "TestCorrelationFilterRepeatedUntilAndSampleDiagnostics",
+          "what_it_asserts": "An unsupported sample pipeline keeps the required diagnostic while retaining best-effort body/filter metadata."
+        }
+      ],
+      "evidence_strength": [
+        "syntax",
+        "shape"
+      ],
+      "remaining_gap": "ExpressionIncomplete recovery/propagation tests were outside the three-file sample; accepted syntax and retained metadata do not establish backend support or executable predicate truth."
+    },
+    {
+      "id": "eql.resource-bounds",
+      "contract": "Per-call synchronous input/token/node/condition/output/work limits and a cooperative default five-second deadline reject resource/cancellation failures without partial semantics.",
+      "declared_status": "supported",
+      "doc_ref": "README.md:224-235",
+      "evidence": [
+        {
+          "path": "resource_limits_test.go",
+          "symbol": "TestBooleanExpressionAccumulatesWithoutCopyingPrefixes",
+          "what_it_asserts": "A 32-leaf disjunction preserves indexed leaves while bounding measured expression construction allocations to at most twice leaf count."
+        },
+        {
+          "path": "resource_limits_test.go",
+          "symbol": "TestExtractionLimitDoesNotAffectAnotherCall",
+          "what_it_asserts": "A condition-budget failure in one internal extraction does not contaminate the next normal extraction."
+        }
+      ],
+      "evidence_strength": [
+        "robustness",
+        "shape"
+      ],
+      "remaining_gap": "Sampled tests establish allocation behavior and request isolation, not every documented limit threshold or atomic cancellation path; no tests were run in this inventory."
+    },
+    {
+      "id": "eql.reference-semantic-automation",
+      "contract": "Testing combines independent bounded Boolean semantics with corpus/round-trip/translation checks whose structural equality does not prove live Elasticsearch behavior.",
+      "declared_status": "supported",
+      "doc_ref": "README.md:380-396; README.md:398-435",
+      "evidence": [
+        {
+          "path": "semantic_truth_table_test.go",
+          "symbol": "assertEventTruthTable",
+          "what_it_asserts": "Original and canonical-rendered query variants are checked through extraction and AnalyzeQuery against independent event truth expectations."
+        },
+        {
+          "path": "correlation_filter_expression_test.go",
+          "symbol": "TestFilterLeafStagesAcrossPublicModels",
+          "what_it_asserts": "Parser/semantic trees preserve stage metadata through JSON serialization."
+        }
+      ],
+      "evidence_strength": [
+        "semantic",
+        "shape"
+      ],
+      "remaining_gap": "Documented generated 128-model oracle, corpus and native reference tooling were not inspected; tested Boolean domains and structural JSON/rendering properties do not constitute live backend or temporal execution equivalence."
+    }
+  ],
+  "fuzz_targets": [
+    "FuzzExtractConditions",
+    "FuzzParse"
+  ]
+}
