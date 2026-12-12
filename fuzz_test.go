@@ -52,6 +52,9 @@ func FuzzExtractConditions(f *testing.F) {
 		if res == nil {
 			t.Fatal("nil result")
 		}
+		if hasRecoveredParserPanic(res.Errors) {
+			t.Fatalf("recovered parser panic: %v", res.Errors)
+		}
 		if res.Conditions == nil {
 			t.Error("Conditions slice is nil")
 		}
