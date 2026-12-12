@@ -23,7 +23,7 @@
     "fuzz_test.go": "86f369538f51a5d5ff63db292d45f2c4da5073acde6b6c2e3d7f87b29828463a",
     ".github/workflows/test.yml": "c23f38b18feb210cbb09098a1dec1a53a4eaacd6d1c49d8e201ef366574b4080",
     "docs/FUZZING.md": "989c3fb4e60c6b597ab016a1f334d332d80d78dc223f53f1df808417ce440df9",
-    "structured_smoke_test.go": "281de8b1b08695416c574fdc9c0548dce21383bde5190c875f4ead57905a8032",
+    "structured_smoke_test.go": "27a6f04a6730418c11a8cc8391b491a8e7786475c0f98d50fd0955ac1b0e5e73",
     "structured_stress_test.go": "9727f20bd0d391345575b98429698d9aa204db81493699efa10171ff10b73b15",
     "stress_test.go": "e79faca32f39014da267b8f6444953d028886c2f1ea43e2be972e21ee343ead4",
     "corpus_test.go": "32e727ce10d5b088f0919a44f804c06771fa4e62ac5599fff0eb054a6d842a90",
@@ -274,7 +274,7 @@
         {
           "path": "structured_smoke_test.go",
           "symbol": "TestStructuredRecipeSmoke",
-          "what_it_asserts": "725 named deterministic robustness recipes (708 distinct inputs) retain all 94 original bases and declared finite generator/mutation alternatives through extraction, analysis and Parse/String. This is shape/robustness evidence, not exhaustive syntax, execution semantics or equal random discovery."
+          "what_it_asserts": "726 named deterministic robustness recipes (711 distinct inputs) retain all 94 original bases and declared finite generator/mutation alternatives through extraction, analysis and Parse/String. This is shape/robustness evidence, not exhaustive syntax, execution semantics or equal random discovery."
         },
         {
           "path": "fuzz_recovery_test.go",
@@ -285,6 +285,16 @@
           "path": ".github/workflows/fuzz.yml",
           "symbol": "structured-stress",
           "what_it_asserts": "Independent scheduled/manual opt-in job retains 100000 structured cases and 94*2000 mutation cases with run-derived replay seed and raw JSON/command/revision/toolchain/exit artifacts. This source anchor is workflow wiring evidence, not evidence that the new job executed."
+        },
+        {
+          "path": "structured_smoke_test.go",
+          "symbol": "TestStructuredCorrelationPipelineRecipes",
+          "what_it_asserts": "Actual named sequence/join head-then-filter recipe strings must parse and analyze cleanly through public APIs, retain the correlation kind and ordered pipes, and expose the filter condition at pipeline stage2. Sample pipes remain a separately invalid boundary; no pipeline execution semantics are asserted."
+        },
+        {
+          "path": "structured_smoke_test.go",
+          "symbol": "TestStructuredDuplicateSpanRecipes",
+          "what_it_asserts": "Actual recipe outputs equal the retained mutation formula at first, middle and last legal nonempty span starts, are distinct and longer than the base, and retain the only legal empty span at the final-byte start."
         }
       ],
       "evidence_strength": [

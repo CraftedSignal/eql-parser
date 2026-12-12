@@ -114,10 +114,15 @@ func structuredRecipes() []structuredRecipe {
 	for _, item := range []struct{ name, query string }{
 		{"count", ` | count`}, {"filter", ` | filter b == 2`}, {"two", ` | head 1 | filter b == 2`},
 		{"three", ` | head 1 | filter b == 2 | tail 1`}, {"filter-head-filter", ` | filter b == 2 | head 1 | filter c == 3`},
-		{"sequence-filter", ` | head 0 | filter not (a == 1)`},
 	} {
 		name, pipes := item.name, item.query
 		add("pipe/"+name, "process where a == 1"+pipes)
+	}
+	// Deliberately valid correlation bodies followed by ordered head/filter
+	// stages retain generateStressQuery's correlation-plus-pipeline branch.
+	// Sample pipes remain a separately named invalid boundary above.
+	for _, kind := range []string{"sequence", "join"} {
+		add("pipe/"+kind+"-filter", kind+" [process where x == 1] [network where y == 2] | head 1 | filter a == 1")
 	}
 	// Deliberate byte sites include empty, first, middle and last; these spell the
 	// same eight mutation families without probabilistic discovery. Byte edits may
@@ -132,7 +137,12 @@ func structuredRecipes() []structuredRecipe {
 			add(fmt.Sprintf("%s/flip%d", prefix, value), string(b))
 		}
 		add(prefix+"/duplicate-empty", base[:site]+base[site:site]+base[site:])
-		add(prefix+"/duplicate-span", base[:len(base)-1]+base[:len(base)-1]+base[len(base)-1:])
+		// mutate selects j in [site,len(base)-1]. The last-byte start
+		// therefore has only the empty span already retained above.
+		if site < len(base)-1 {
+			end := len(base) - 1
+			add(prefix+"/duplicate-span", base[:end]+base[site:end]+base[end:])
+		}
 		add(prefix+"/delete", base[:site]+base[site+1:])
 		for i, delimiter := range []string{"(", ")", "[", "]", `"`, "`", "|", "![", "'"} {
 			add(fmt.Sprintf("%s/inject%d", prefix, i), base[:site]+delimiter+base[site:])
@@ -145,6 +155,10 @@ func structuredRecipes() []structuredRecipe {
 		add(prefix+"/strip-quotes", strings.NewReplacer(`"`, "", "'", "", "`", "").Replace(base))
 		add(prefix+"/splice", base[site:]+base[:site])
 	}
+	// Last legal nonempty span: the penultimate byte, ending before the
+	// final byte. Together with first/middle it retains three distinct spans.
+	lastStart, lastEnd := len(base)-2, len(base)-1
+	add(fmt.Sprintf("mutation/site%d/duplicate-span", lastStart), base[:lastEnd]+base[lastStart:lastEnd]+base[lastEnd:])
 	// Injection and token insertion can select len(base), unlike flip/delete.
 	for i, delimiter := range []string{"(", ")", "[", "]", `"`, "`", "|", "![", "'"} {
 		add(fmt.Sprintf("mutation/append/inject%d", i), base+delimiter)
@@ -171,4 +185,83 @@ func TestStructuredRecipeSmoke(t *testing.T) {
 		checkRobustQuery(t, recipe.query, fmt.Sprintf("test=TestStructuredRecipeSmoke family=%s index=%d", recipe.name, index), true)
 	}
 	t.Logf("recipes=%d unique_inputs=%d base_seeds=%d; finite recipe axes only, no equal discovery/semantic claim", len(recipes), len(sources), len(fuzzSeeds)+len(roundTripQueries)+len(realWorldQueries))
+}
+
+// Guards inspect the actual retained inputs and public parse/analysis output;
+// a correlation label on an event query cannot satisfy these assertions.
+func TestStructuredCorrelationPipelineRecipes(t *testing.T) {
+	recipes := make(map[string]string)
+	for _, recipe := range structuredRecipes() {
+		recipes[recipe.name] = recipe.query
+	}
+	for _, kind := range []SequenceKind{KindSequence, KindJoin} {
+		name := "pipe/" + string(kind) + "-filter"
+		query, exists := recipes[name]
+		if !exists {
+			t.Errorf("missing recipe %s", name)
+			continue
+		}
+		parsed, err := Parse(query)
+		if err != nil {
+			t.Errorf("%s: public Parse: %v", name, err)
+			continue
+		}
+		correlation, ok := parsed.Body.(*Sequence)
+		if !ok || correlation.Kind != kind {
+			t.Errorf("%s: body %T, want %s", name, parsed.Body, kind)
+			continue
+		}
+		if len(parsed.Pipes) != 2 || parsed.Pipes[0].Name != "head" || parsed.Pipes[1].Name != "filter" {
+			t.Errorf("%s: AST pipes=%+v", name, parsed.Pipes)
+			continue
+		}
+		semantic := AnalyzeQuery(query)
+		if semantic == nil || len(semantic.Errors) != 0 || semantic.Sequence == nil || semantic.Sequence.Kind != string(kind) {
+			t.Errorf("%s: public AnalyzeQuery did not retain clean %s route: %+v", name, kind, semantic)
+			continue
+		}
+		if len(semantic.Pipes) != 2 || semantic.Pipes[0].Name != "head" || semantic.Pipes[1].Name != "filter" {
+			t.Errorf("%s: semantic pipes=%+v", name, semantic.Pipes)
+		}
+		found := false
+		for _, condition := range semantic.Conditions {
+			if condition.Field == "a" && condition.PipeStage == 2 {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s: missing filter condition at pipeline stage2: %+v", name, semantic.Conditions)
+		}
+	}
+}
+
+func TestStructuredDuplicateSpanRecipes(t *testing.T) {
+	recipes := make(map[string]string)
+	for _, recipe := range structuredRecipes() {
+		recipes[recipe.name] = recipe.query
+	}
+	const base = `process where a == "x"`
+	seen := make(map[string]bool)
+	// The last-byte start can only choose j==i (empty) in mutate. Select the
+	// penultimate start for the last legal nonempty span and retain last empty.
+	for _, site := range []int{0, len(base) / 2, len(base) - 2} {
+		name := fmt.Sprintf("mutation/site%d/duplicate-span", site)
+		got, exists := recipes[name]
+		end := len(base) - 1
+		want := base[:end] + base[site:end] + base[end:]
+		if !exists || got != want {
+			t.Errorf("%s: input=%q want=%q", name, got, want)
+		}
+		if len(got) <= len(base) || seen[got] {
+			t.Errorf("%s: missing distinct nonempty span", name)
+		}
+		seen[got] = true
+	}
+	if _, exists := recipes[fmt.Sprintf("mutation/site%d/duplicate-span", len(base)-1)]; exists {
+		t.Error("last-byte start cannot have a nonempty span in mutate")
+	}
+	name := fmt.Sprintf("mutation/site%d/duplicate-empty", len(base)-1)
+	if got := recipes[name]; got != base {
+		t.Errorf("%s: input=%q want empty-span original=%q", name, got, base)
+	}
 }
