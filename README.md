@@ -406,7 +406,9 @@ make benchmark   # lexer / parser / extractor benchmarks
 
 CI and `make test` run `go test -v -count=1 -timeout=10m -coverprofile=coverage.out ./...`
 followed by `go test -short -race -count=1 -timeout=5m ./...`. The full run
-retains every corpus and stress test and produces the coverage report. The
+retains every corpus and produces the coverage report. Both normal and short
+runs include deterministic `TestStructuredRecipeSmoke`; the original large
+structured and mutation loops require `EQL_STRESS=1`. The
 short race run includes a bounded concurrent test of parsing, extraction,
 semantic analysis, and cancellation/resource-failure isolation. Separating the
 runs avoids the combined cost of race detection and atomic coverage on the
@@ -417,7 +419,8 @@ The suite includes unit tests for the lexer, parser, and extractor; a
 round-trip property test (`parse → render → parse` is a fixpoint); real
 detection-rule corpora; curated valid and adversarial inputs; bounded-AST
 differential testing with an independent oracle; Sigma ↔ EQL translation
-checks; native fuzzing; and structured stress and adversarial mutation runs.
+checks; native fuzzing; and separately opted-in structured stress and adversarial
+mutation runs. See [fuzzing and stress replay](docs/FUZZING.md) for exact recipes.
 The stored generated corpus checks flat condition signatures and rejects parser
 errors. A separate dependency-free generated Boolean oracle evaluates 128 bounded
 source models across all 16 assignments of four present, non-null string fields.

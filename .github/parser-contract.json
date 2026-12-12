@@ -6,11 +6,11 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "bc2d82815a225d03e78d208dbeba8860b4e5ecfcc9dc30b9677771186dcd59ec",
+    "README.md": "c28a1fb5a5050b447fb80f4224d751119cd2dd9a5a501a55fff7a27ae43e9c38",
     "semantic_truth_table_test.go": "78e24e7f0da1e065d5c69773598426fd36997737debfc6431433908f40814488",
     "correlation_filter_expression_test.go": "a51147c4f5d7c5b8330e91548a547b528778843e95752b7ddc5c7baf9eefa68c",
     "resource_limits_test.go": "0cad3649d13648f60a0b82aea52f303e1776946ccdbdba3892a3c7d37d71f28d",
-    ".github/workflows/fuzz.yml": "d616aa7185bdc762e1c42f523ae0c5cc1689b559f5a50ec2e5ce3ee793ee4b2f",
+    ".github/workflows/fuzz.yml": "46396cc7c785ce9561cff6efbe2566a59dc1fc65fcebf46091747830d832815c",
     "AGENTS.md": "0cc191429533cc4f503f8294af2facd813e95e720445c0e74155b34b0e4aad98",
     "expression_incomplete_test.go": "0140f32e164a0b1fbeae5bdc985aa4ab7722bf670e457bec67e2a87f2e4dc346",
     "context_limits_test.go": "77421252ef72b11eff146dd11af6be3d0e28d1fbf5e0d7dcb99aa0b2a904d892",
@@ -19,10 +19,17 @@
     "token_limit_test.go": "0ce06bb11cf895ed809267d819146caa21dae6e4ba66b41d4b58e6bc335a857e",
     "generated_boolean_oracle_test.go": "bdfb91f5bd77b4b2b7b4b4965a0ab33c82e3a4dcfcb0d957de9e110710a0ca1a",
     "cmd/generated-corpus/sigma_wildcard_native_test.go": "904947751fbcb3c0a3fe6dfb58537e078aab27d2eeda1de27281b6e09d6d30df",
-    "fuzz_recovery_test.go": "f5e737e187d0d3786533429dc72fc689c51e23a51586c992da5a7c9913b6c8d8",
-    "fuzz_test.go": "1bf531b1aaaf327c457cdbca3f0533fbc48e6c97de3bab4c5a6286ff6ce7c521",
+    "fuzz_recovery_test.go": "f7024504c34f6b92c368e08fc67bf8554015ed893fc5a6d12326b1446457dc26",
+    "fuzz_test.go": "86f369538f51a5d5ff63db292d45f2c4da5073acde6b6c2e3d7f87b29828463a",
     ".github/workflows/test.yml": "c23f38b18feb210cbb09098a1dec1a53a4eaacd6d1c49d8e201ef366574b4080",
-    "docs/FUZZING.md": "14614422a6d6c96b1498a6f50e17265db2c8743c61be3a71591ca6ed015024a2"
+    "docs/FUZZING.md": "989c3fb4e60c6b597ab016a1f334d332d80d78dc223f53f1df808417ce440df9",
+    "structured_smoke_test.go": "27a6f04a6730418c11a8cc8391b491a8e7786475c0f98d50fd0955ac1b0e5e73",
+    "structured_stress_test.go": "9727f20bd0d391345575b98429698d9aa204db81493699efa10171ff10b73b15",
+    "stress_test.go": "e79faca32f39014da267b8f6444953d028886c2f1ea43e2be972e21ee343ead4",
+    "corpus_test.go": "32e727ce10d5b088f0919a44f804c06771fa4e62ac5599fff0eb054a6d842a90",
+    "real_corpus_test.go": "590280a3c7ae80916a1462f6fb1f5e5b78d01995f39d044ea7ffa3232c8af10e",
+    "large_corpus_test.go": "bf65ca46148e856e176373dfbb8af84aa55fe25689b88a5bed58a046549ed608",
+    "sigma_rules_corpus_test.go": "76ddcd3261a60cdd19966990ba449b63ecf92b39f5e6d09d16b29d710eceda49"
   },
   "capabilities": [
     {
@@ -263,6 +270,31 @@
           "path": "fuzz_recovery_test.go",
           "symbol": "TestFuzzSemanticPanicPropagates",
           "what_it_asserts": "An existing context that panics at budget checks makes the real analyzeWithBudget semantic recovery boundary re-panic unexpectedly. This internal-boundary automatic fuzz-failure channel is separate from recovered extraction diagnostics and does not isolate a late conversion panic or exercise the public context wrapper."
+        },
+        {
+          "path": "structured_smoke_test.go",
+          "symbol": "TestStructuredRecipeSmoke",
+          "what_it_asserts": "726 named deterministic robustness recipes (711 distinct inputs) retain all 94 original bases and declared finite generator/mutation alternatives through extraction, analysis and Parse/String. This is shape/robustness evidence, not exhaustive syntax, execution semantics or equal random discovery."
+        },
+        {
+          "path": "fuzz_recovery_test.go",
+          "symbol": "TestRobustnessRejectsActualRecovery",
+          "what_it_asserts": "Actual extraction recovery diagnostics, semantic projection and later diagnostic items fail the error boundary used by shared robustness and corpus checks; original diagnostic text is retained. Expected syntax/cancellation/input-limit and quoted-text controls remain allowed."
+        },
+        {
+          "path": ".github/workflows/fuzz.yml",
+          "symbol": "structured-stress",
+          "what_it_asserts": "Independent scheduled/manual opt-in job retains 100000 structured cases and 94*2000 mutation cases with run-derived replay seed and raw JSON/command/revision/toolchain/exit artifacts. This source anchor is workflow wiring evidence, not evidence that the new job executed."
+        },
+        {
+          "path": "structured_smoke_test.go",
+          "symbol": "TestStructuredCorrelationPipelineRecipes",
+          "what_it_asserts": "Actual named sequence/join head-then-filter recipe strings must parse and analyze cleanly through public APIs, retain the correlation kind and ordered pipes, and expose the filter condition at pipeline stage2. Sample pipes remain a separately invalid boundary; no pipeline execution semantics are asserted."
+        },
+        {
+          "path": "structured_smoke_test.go",
+          "symbol": "TestStructuredDuplicateSpanRecipes",
+          "what_it_asserts": "Actual recipe outputs equal the retained mutation formula at first, middle and last legal nonempty span starts, are distinct and longer than the base, and retain the only legal empty span at the final-byte start."
         }
       ],
       "evidence_strength": [
@@ -270,7 +302,7 @@
         "shape",
         "robustness"
       ],
-      "remaining_gap": "Generated Boolean truth and the required CI Java/Lucene wildcard oracle cover their declared bounded subsets, not live Elasticsearch or temporal execution, arbitrary regex dialects, every runtime version or Unicode case-fold equivalence. Native validation remains opt-in for ordinary local Go tests; short mutation smoke runs are observability checks, not exhaustive coverage."
+      "remaining_gap": "Generated Boolean truth and the required CI Java/Lucene wildcard oracle cover their declared bounded subsets, not live Elasticsearch or temporal execution, arbitrary regex dialects, every runtime version or Unicode case-fold equivalence. Native validation remains opt-in for ordinary local Go tests; short mutation smoke runs are observability checks, not exhaustive coverage. Deterministic recipe smoke exhausts only its declared finite axes; the retained sampled stress remains opt-in and does not establish equal discovery probability or measured runtime savings."
     }
   ],
   "fuzz_targets": [

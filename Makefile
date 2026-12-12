@@ -25,8 +25,8 @@ coverage:
 
 # Run each fuzz target for a short bounded time.
 fuzz:
-	go test -fuzz=FuzzExtractConditions -fuzztime=30s .
-	go test -fuzz=FuzzParse -fuzztime=30s .
+	go test -run='^$$' -fuzz=FuzzExtractConditions -fuzztime=30s .
+	go test -run='^$$' -fuzz=FuzzParse -fuzztime=30s .
 
 # Regenerate the differential + large corpora. The generator is a nested
 # module (keeps the parser itself dependency-free), so it runs from its own

@@ -40,15 +40,21 @@ func TestCorpus(t *testing.T) {
 	var validTotal, validClean int
 
 	for _, q := range queries {
+		if t.Failed() {
+			return
+		}
 		func() {
 			defer func() {
 				if r := recover(); r != nil {
 					panics++
-					t.Errorf("PANIC on %q: %v", q.Name, r)
+					t.Errorf("corpus escaping panic input_bytes=%d input=%q: %v", len(q.Query), q.Query, r)
 				}
 			}()
 
 			res := ExtractConditions(q.Query)
+			if !corpusRecoveryOK(t, q.Query, res.Errors) {
+				return
+			}
 
 			for i, c := range res.Conditions {
 				if c.Field == "" || c.Operator == "" {
@@ -119,6 +125,9 @@ func TestGeneratedCorpus(t *testing.T) {
 	var matched, mismatched int
 	for _, gc := range cases {
 		res := ExtractConditions(gc.Query)
+		if !corpusRecoveryOK(t, gc.Query, res.Errors) {
+			return
+		}
 		if diff := diffGeneratedCase(gc, res); diff != "" {
 			mismatched++
 			if mismatched <= 20 {
