@@ -21,9 +21,25 @@ func TestFuzzRejectsRecoveredParserPanic(t *testing.T) {
 	if !hasRecoveredParserPanic(recovered.Errors) {
 		t.Fatalf("fuzz detector accepted recovered panic: %v", recovered.Errors)
 	}
+	semantic := semanticFromExtraction(recovered)
+	if !hasRecoveredParserPanic(semantic.Errors) {
+		t.Fatalf("semantic projection lost recovered panic: %v", semantic.Errors)
+	}
 	if !hasRecoveredParserPanic(append([]string{"ordinary syntax error"}, recovered.Errors...)) {
 		t.Fatal("fuzz detector ignored a later recovered-panic diagnostic")
 	}
+}
+
+// Unexpected semantic-path panics remain exposed, so native Go fuzzing fails
+// automatically. This semantic-boundary control does not isolate a late conversion
+// panic: the context panics at each budget check, including during extraction.
+func TestFuzzSemanticPanicPropagates(t *testing.T) {
+	defer func() {
+		if got := recover(); got != "boom" {
+			t.Fatalf("semantic boundary panic = %v, want boom", got)
+		}
+	}()
+	analyzeWithBudget(`process where a == 1`, newParseBudget(panickingContext{context.Background()}))
 }
 
 func TestFuzzAllowsExpectedDiagnostics(t *testing.T) {
@@ -40,6 +56,19 @@ func TestFuzzAllowsExpectedDiagnostics(t *testing.T) {
 		}
 		if hasRecoveredParserPanic(result.Errors) {
 			t.Errorf("%s mistaken for an internal failure: %v", name, result.Errors)
+		}
+	}
+	for name, result := range map[string]*SemanticQuery{
+		"malformed":         AnalyzeQuery(`process where a ==`),
+		"quoted panic text": AnalyzeQuery(`process where a == "parser panic: quoted" and`),
+		"canceled":          AnalyzeQueryContext(ctx, `process where a == 1`),
+		"input limit":       AnalyzeQuery(strings.Repeat("x", MaxInputSize+1)),
+	} {
+		if len(result.Errors) == 0 {
+			t.Fatalf("%s semantic control has no expected diagnostic", name)
+		}
+		if hasRecoveredParserPanic(result.Errors) {
+			t.Errorf("%s semantic control mistaken for an internal failure: %v", name, result.Errors)
 		}
 	}
 	for _, diagnostics := range [][]string{nil, {`unexpected token "parser panic: quoted"`}, {"parser panic:"}} {

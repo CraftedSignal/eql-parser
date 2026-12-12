@@ -17,6 +17,7 @@ var fuzzSeeds = []string{
 	`join by k [a where true] [b where true]`,
 	`sample by k [a where true] [b where true]`,
 	`process where true | head 10 | tail 5 | unique x | count`,
+	`process where a == 1 | head 10 | filter b == 2`,
 	`process where a.b.c[0] : "*" and ?d.e != null`,
 	`process where child of [process where x == 1]`,
 	`file where file.path like ("C:\\*", "D:\\*")`,
@@ -34,8 +35,8 @@ var fuzzSeeds = []string{
 	`process where ((((`,
 }
 
-// FuzzExtractConditions checks that extraction never panics, never hangs, and
-// always returns a well-formed result on arbitrary input.
+// FuzzExtractConditions checks extraction and semantic conversion for exposed
+// panics and recovered extraction panics, plus extraction time and result shape.
 func FuzzExtractConditions(f *testing.F) {
 	for _, s := range fuzzSeeds {
 		f.Add(s)
@@ -54,6 +55,13 @@ func FuzzExtractConditions(f *testing.F) {
 		}
 		if hasRecoveredParserPanic(res.Errors) {
 			t.Fatalf("recovered parser panic: %v", res.Errors)
+		}
+		semantic := AnalyzeQuery(query)
+		if semantic == nil {
+			t.Fatal("nil semantic result")
+		}
+		if hasRecoveredParserPanic(semantic.Errors) {
+			t.Fatalf("semantic analysis retained recovered parser panic: %v", semantic.Errors)
 		}
 		if res.Conditions == nil {
 			t.Error("Conditions slice is nil")
