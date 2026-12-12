@@ -13,8 +13,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: test
+  parser-checks:
+    name: Go checks
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -90,6 +90,43 @@ jobs:
       - name: Vet generator
         run: go vet ./...
 
-      # Native Java/Lucene validation is an explicit local opt-in, documented
-      # in cmd/generated-corpus/WILDCARD_TRANSLATION.md. Ordinary tests exercise
-      # fixed language fixtures without downloading another runtime or jar.
+      # https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md#java
+      - name: Verify runner Java 21 for native wildcard oracle
+        run: |
+          test -n "${JAVA_HOME_21_X64:-}"
+          test -x "$JAVA_HOME_21_X64/bin/java"
+          "$JAVA_HOME_21_X64/bin/java" -version
+          java_settings=$("$JAVA_HOME_21_X64/bin/java" -XshowSettings:properties -version 2>&1)
+          grep -Eq '^[[:space:]]*java\.specification\.version = 21$' <<< "$java_settings"
+
+      - name: Download and verify pinned Lucene oracle dependency
+        run: |
+          curl --fail --location --retry 2 --retry-max-time 60 --max-time 30 --max-filesize 5242880 \
+            --output "$RUNNER_TEMP/lucene-core-9.12.2.jar" \
+            https://repo.maven.apache.org/maven2/org/apache/lucene/lucene-core/9.12.2/lucene-core-9.12.2.jar
+          echo "3a5426c7082a16adfe39a55502eecf4e69547e62d3dcf292c730e228fbaad2fd  $RUNNER_TEMP/lucene-core-9.12.2.jar" | sha256sum --check
+
+      - name: Run native Java and Lucene wildcard oracle
+        run: |
+          "$JAVA_HOME_21_X64/bin/java" -version
+          EQL_WILDCARD_JAVA="$JAVA_HOME_21_X64/bin/java" \
+          EQL_WILDCARD_LUCENE_JAR="$RUNNER_TEMP/lucene-core-9.12.2.jar" \
+            go test -run '^TestSigmaWildcardNativeEngines$' -v -count=1
+
+  # Preserve the protected test status while requiring both parallel jobs.
+  test:
+    name: test
+    needs: [parser-checks, generated-corpus]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require Go checks and generated corpus
+        env:
+          PARSER_CHECKS_RESULT: ${{ needs.parser-checks.result }}
+          GENERATED_CORPUS_RESULT: ${{ needs.generated-corpus.result }}
+        run: |
+          if [[ "$PARSER_CHECKS_RESULT" != success || "$GENERATED_CORPUS_RESULT" != success ]]; then
+            echo "Required jobs did not succeed: Go checks=$PARSER_CHECKS_RESULT generated-corpus=$GENERATED_CORPUS_RESULT"
+            exit 1
+          fi
