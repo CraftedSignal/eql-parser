@@ -8,3 +8,4 @@
 - Give each task one scoped contract gap or minimized failure and one owner. Freeze the candidate for review, then run the relevant final suite once; change and revalidate only when findings justify it. Passing old tests alone does not justify another audit.
 - Preserve native Go fuzz failures, raw logs, exact toolchain and replay command. Use shared report fingerprints to deduplicate repeated counterexamples; failures without verified reproducers remain explicit failures.
 - Follow user instructions and available tool rules. Add no arbitrary permission gates or unrelated formatting changes.
+- Review changes to the complete `go_modules` inventory in `.github/parser-contract.json` and ensure CI validates every added module; the inventory checker establishes module coverage declarations, not proof that validation executed.

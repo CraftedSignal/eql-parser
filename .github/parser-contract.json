@@ -1,13 +1,17 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "language": "eql",
+  "go_modules": [
+    "go.mod",
+    "cmd/generated-corpus/go.mod"
+  ],
   "evidence_files": {
     "README.md": "bc2d82815a225d03e78d208dbeba8860b4e5ecfcc9dc30b9677771186dcd59ec",
     "semantic_truth_table_test.go": "78e24e7f0da1e065d5c69773598426fd36997737debfc6431433908f40814488",
     "correlation_filter_expression_test.go": "a51147c4f5d7c5b8330e91548a547b528778843e95752b7ddc5c7baf9eefa68c",
     "resource_limits_test.go": "0cad3649d13648f60a0b82aea52f303e1776946ccdbdba3892a3c7d37d71f28d",
-    ".github/workflows/fuzz.yml": "b14fe887bec34791e2f20d63ed43c268e1cd30b1522c56e9793e095ecc60b245",
-    "AGENTS.md": "9305cf9c54dfdddf258aaad24556eb3b96cb44cbca6029e30a1bdb36ec44fed5",
+    ".github/workflows/fuzz.yml": "d616aa7185bdc762e1c42f523ae0c5cc1689b559f5a50ec2e5ce3ee793ee4b2f",
+    "AGENTS.md": "0244047fd76efcca7685eab8d2c883e0d36d4e7f9cb1e4d1ed3ce41297dd731e",
     "expression_incomplete_test.go": "0140f32e164a0b1fbeae5bdc985aa4ab7722bf670e457bec67e2a87f2e4dc346",
     "context_limits_test.go": "77421252ef72b11eff146dd11af6be3d0e28d1fbf5e0d7dcb99aa0b2a904d892",
     "semantic_limits_test.go": "da3de22f69831d7d6bff0b568fe62ac7c435a39cfc9a42e9fbc15983b6528624",
@@ -17,7 +21,7 @@
     "cmd/generated-corpus/sigma_wildcard_native_test.go": "904947751fbcb3c0a3fe6dfb58537e078aab27d2eeda1de27281b6e09d6d30df",
     "fuzz_recovery_test.go": "7b1b4ef3c2111e5ee13d73800d242a13b9777e688502b13fae3f3b8c62789924",
     "fuzz_test.go": "a39425da9a6ca544d14e9a35d3dfef928875c240b6cd63eb07d1ae786d37ee5f",
-    ".github/workflows/test.yml": "791497aaab9ed63a28c7b25beb03a879df00664c0ec8696347172da11fe02bd5"
+    ".github/workflows/test.yml": "c23f38b18feb210cbb09098a1dec1a53a4eaacd6d1c49d8e201ef366574b4080"
   },
   "capabilities": [
     {
