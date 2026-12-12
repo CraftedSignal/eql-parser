@@ -5,7 +5,8 @@ has no Sigma or Java dependency. Existing committed corpora remain historical
 parser fixtures; this change does not regenerate them or certify their runtime
 meaning.
 
-The generator pins released `sigma-parser v0.4.24`. When `WildcardValue` is
+The generator pins the released `sigma-parser` version in [go.mod](go.mod),
+which is authoritative for the dependency used by local tests and CI. When `WildcardValue` is
 present, its literal/star/any tokens are authoritative; the legacy PCRE `Value`
 is not copied. Tokens describe whole-value matches. Literal text is escaped for
 all Lucene operators, including optional `ALL` operators (`& ~ # @ < >`) and
@@ -30,7 +31,7 @@ supported as before.
 
 These source contracts underpin the lowering:
 
-- [Sigma v0.4.24 WildcardOperand](https://github.com/CraftedSignal/sigma-parser/blob/v0.4.24/wildcard_operand.go)
+- [Sigma v0.8.0 WildcardOperand](https://github.com/CraftedSignal/sigma-parser/blob/v0.8.0/wildcard_operand.go)
   defines literal tokens and whole-value Unicode wildcard widths.
 - [Elastic Match](https://github.com/elastic/elasticsearch/blob/4c2ca9ea6e3ed7d649327d94297960dd3d60b594/x-pack/plugin/eql/src/main/java/org/elasticsearch/xpack/eql/expression/function/scalar/string/Match.java)
   creates an RLike predicate;
@@ -73,8 +74,13 @@ GOWORK=off go test ./...
 ```
 
 The hosted `generated-corpus` CI job runs this nested module separately with
-`GOWORK=off`, read-only dependencies, race detection and vet. Native Java/Lucene
-validation remains opt-in to avoid a mandatory external runtime/artifact fetch.
+`GOWORK=off`, read-only dependencies, race detection and vet. The same
+job also verifies the runner-provided Java 21, downloads the pinned Lucene artifact with bounded
+retries and a SHA256 check, and runs `TestSigmaWildcardNativeEngines` with both
+explicit absolute paths. Native validation is mandatory in that hosted job;
+ordinary local Go tests remain opt-in and perform no runtime/artifact downloads.
+The protected `test` status aggregates the parallel `Go checks` and
+`generated-corpus` jobs, failing if either job fails, is cancelled or is skipped.
 
 The default tests parse real Sigma rules using the released dependency, assert
 independent expected tokens and EQL operands, and check fixed truth cases with a
@@ -87,7 +93,7 @@ authored line separators so YAML folding is not mistaken for EQL normalization.
 Normal tests do not launch Java or
 perform oracle downloads.
 
-For an optional check against **both real engines**, install a trusted local JDK
+For the same check against **both real engines** locally, install a trusted local JDK
 (21 was tested), download the pinned official Lucene artifact, and verify its
 hash. Downloads are explicit setup only:
 

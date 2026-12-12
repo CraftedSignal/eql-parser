@@ -16,7 +16,8 @@
     "generated_boolean_oracle_test.go": "bdfb91f5bd77b4b2b7b4b4965a0ab33c82e3a4dcfcb0d957de9e110710a0ca1a",
     "cmd/generated-corpus/sigma_wildcard_native_test.go": "904947751fbcb3c0a3fe6dfb58537e078aab27d2eeda1de27281b6e09d6d30df",
     "fuzz_recovery_test.go": "7b1b4ef3c2111e5ee13d73800d242a13b9777e688502b13fae3f3b8c62789924",
-    "fuzz_test.go": "a39425da9a6ca544d14e9a35d3dfef928875c240b6cd63eb07d1ae786d37ee5f"
+    "fuzz_test.go": "a39425da9a6ca544d14e9a35d3dfef928875c240b6cd63eb07d1ae786d37ee5f",
+    ".github/workflows/test.yml": "791497aaab9ed63a28c7b25beb03a879df00664c0ec8696347172da11fe02bd5"
   },
   "capabilities": [
     {
@@ -226,7 +227,7 @@
         {
           "path": "cmd/generated-corpus/sigma_wildcard_native_test.go",
           "symbol": "TestSigmaWildcardNativeEngines",
-          "what_it_asserts": "Opt-in native validation passes generated and reparsed EQL operands to Java and pinned Lucene, with explicit paths, artifact hash, timeout and bounded diagnostics."
+          "what_it_asserts": "Native validation passes generated and reparsed EQL operands to Java and pinned Lucene, with explicit paths, artifact hash, timeout and bounded diagnostics."
         },
         {
           "path": "fuzz_recovery_test.go",
@@ -242,6 +243,16 @@
           "path": "fuzz_test.go",
           "symbol": "FuzzExtractConditions",
           "what_it_asserts": "Native extraction mutation fails on reserved recovered-panic diagnostics as well as exposed panics and existing shape/time assertions."
+        },
+        {
+          "path": ".github/workflows/test.yml",
+          "symbol": "generated-corpus",
+          "what_it_asserts": "The generated-corpus job verifies runner Java 21 and SHA256-verified Lucene 9.12.2, then requires the exact native wildcard oracle with both absolute paths."
+        },
+        {
+          "path": ".github/workflows/test.yml",
+          "symbol": "test",
+          "what_it_asserts": "The protected test status always aggregates parser-checks and generated-corpus, succeeding only when both report success."
         }
       ],
       "evidence_strength": [
@@ -249,7 +260,7 @@
         "shape",
         "robustness"
       ],
-      "remaining_gap": "Generated Boolean truth and native regex-engine checks cover their declared bounded subsets, not live Elasticsearch or temporal execution. The optional Java/Lucene check is not run by ordinary root-module tests; short mutation smoke runs are observability checks, not exhaustive coverage."
+      "remaining_gap": "Generated Boolean truth and the required CI Java/Lucene wildcard oracle cover their declared bounded subsets, not live Elasticsearch or temporal execution, arbitrary regex dialects, every runtime version or Unicode case-fold equivalence. Native validation remains opt-in for ordinary local Go tests; short mutation smoke runs are observability checks, not exhaustive coverage."
     }
   ],
   "fuzz_targets": [
