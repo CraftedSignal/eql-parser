@@ -299,6 +299,17 @@ emit no best-effort flat `Conditions`; the complete AST field inventory remains.
 Consumers must support this unevaluated value tree or reject it explicitly.
 It does not certify backend type compatibility or impose two-valued/null logic.
 
+A NOT chain over an AND/OR group is also represented as `BooleanValue`:
+its typed tree retains the authored NOT and grouping. Earlier versions exposed
+this as a De Morgan-expanded condition tree. Consumers of the complete
+expression should traverse the typed tree; the legacy flat `Conditions` still
+contain best-effort negated leaves and do not preserve the NOT's scope.
+
+The finite null-membership tests compare independently specified projections
+and source-derived residuals for mapped indexed scalar keyword fields. The
+optional Lucene check executes those residual queries; it does not execute
+the Elasticsearch optimizer or establish its general behavior.
+
 Parsing is intentionally permissive: field-to-field comparisons such as
 `x == y` can be represented locally, although modern Elasticsearch EQL does
 not support them. Parser acceptance alone does not establish service support.

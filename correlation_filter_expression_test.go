@@ -202,13 +202,16 @@ func TestFilterStagesAfterReducingPipes(t *testing.T) {
 				if e.PipeStage != 3 {
 					t.Fatalf("downstream stage moved before %s: %+v", pipe, e)
 				}
+				if e.Value == nil || e.Value.Expression.Kind != ValueNot || len(e.Value.Expression.Children) != 1 || e.Value.Expression.Children[0].Kind != ValueGroup || e.Value.Expression.Children[0].Children[0].Kind != ValueBinary || e.Value.Expression.Children[0].Children[0].Operator != "or" {
+					t.Fatalf("downstream grouped predicate lost: %+v", e)
+				}
 			}
 			for _, child := range e.Children {
 				visit(child)
 			}
 		}
 		visit(s.Expression)
-		if count != 2 || len(s.Pipes) != 3 {
+		if count != 1 || len(s.Pipes) != 3 {
 			t.Fatal("downstream predicates or ordered pipes lost")
 		}
 	}

@@ -13,7 +13,7 @@ func TestCompletePredicateTrees(t *testing.T) {
 		{`x == "a" and false`, `{"operator":"and","condition_index":0,"children":[{"operator":"condition","condition_index":0},{"operator":"scalar","condition_index":0,"scalar":{"syntax":"false"}}]}`},
 		{`x == "a" or true`, `{"operator":"or","condition_index":0,"children":[{"operator":"condition","condition_index":0},{"operator":"scalar","condition_index":0,"scalar":{"syntax":"true"}}]}`},
 		{`endsWith(x, "a") or x == "z"`, `{"operator":"or","condition_index":0,"children":[{"operator":"scalar","condition_index":0,"scalar":{"syntax":"endsWith(x, \"a\")"}},{"operator":"condition","condition_index":1}]}`},
-		{`not (false or x == "a")`, `{"operator":"and","condition_index":0,"children":[{"operator":"scalar","condition_index":0,"scalar":{"syntax":"false","negated":true}},{"operator":"condition","condition_index":0}]}`},
+		{`not (false or x == "a")`, `{"operator":"value","condition_index":0,"value":{"expression":{"kind":"not","children":[{"kind":"group","children":[{"kind":"binary","operator":"or","children":[{"kind":"literal","literal":{"kind":"bool","text":"false"}},{"kind":"binary","operator":"==","children":[{"kind":"field","field_path":[{"name":"x"}]},{"kind":"literal","literal":{"kind":"string","text":"a"}}]}]}]}]}}}`},
 		{`not not false`, `{"operator":"scalar","condition_index":0,"scalar":{"syntax":"false"}}`},
 		{`1 == 2`, `{"operator":"scalar","condition_index":0,"scalar":{"syntax":"1 == 2"}}`},
 	} {

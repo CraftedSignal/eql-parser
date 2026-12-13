@@ -2,6 +2,7 @@ package eql
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -279,10 +280,16 @@ func eventOracleMatches(t *testing.T, e *SemanticExpression, event map[string]*s
 		t.Fatal("missing expression")
 		return false
 	}
-	if e.Value != nil {
-		t.Fatalf("unsupported value predicate: %+v", e.Value)
-	}
 	switch e.Operator {
+	case BooleanValue:
+		if e.Value == nil || e.Condition != nil || e.Scalar != nil || len(e.Children) != 0 {
+			t.Fatal("malformed value predicate")
+		}
+		matched, err := eventOracleValue(e.Value.Expression, event)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return matched != e.Value.Negated
 	case BooleanAnd, BooleanOr:
 		if len(e.Children) == 0 {
 			t.Fatal("empty Boolean group")
@@ -316,6 +323,99 @@ func eventOracleMatches(t *testing.T, e *SemanticExpression, event map[string]*s
 		t.Fatalf("unsupported expression operator %q", e.Operator)
 		return false
 	}
+}
+
+// eventOracleValue interprets only the same bounded atomic vocabulary as
+// eventOracleCondition; in particular, null-bearing membership stays rejected.
+func eventOracleValue(v *ValueExpression, event map[string]*string) (bool, error) {
+	if v == nil {
+		return false, fmt.Errorf("missing value")
+	}
+	if !eventOracleValuePayload(v) {
+		return false, fmt.Errorf("contradictory value payload")
+	}
+	switch v.Kind {
+	case ValueGroup, ValueNot:
+		if len(v.Children) != 1 {
+			return false, fmt.Errorf("bad unary arity")
+		}
+		m, err := eventOracleValue(v.Children[0], event)
+		return m != (v.Kind == ValueNot), err
+	case ValueLiteral:
+		if v.Literal == nil || v.Literal.Kind != OperandBool || (v.Literal.Text != "true" && v.Literal.Text != "false") {
+			return false, fmt.Errorf("unsupported Boolean literal")
+		}
+		return v.Literal.Text == "true", nil
+	case ValueBinary:
+		if len(v.Children) != 2 {
+			return false, fmt.Errorf("bad binary arity")
+		}
+		if v.Operator == "and" || v.Operator == "or" {
+			l, err := eventOracleValue(v.Children[0], event)
+			if err != nil {
+				return false, err
+			}
+			r, err := eventOracleValue(v.Children[1], event)
+			if err != nil {
+				return false, err
+			}
+			if v.Operator == "and" {
+				return l && r, nil
+			}
+			return l || r, nil
+		}
+	}
+	if v.Kind != ValueBinary && v.Kind != ValueMembership {
+		return false, fmt.Errorf("unsupported value kind %s", v.Kind)
+	}
+	if len(v.Children) < 2 {
+		return false, fmt.Errorf("missing operands")
+	}
+	f := v.Children[0]
+	if f == nil || !eventOracleValuePayload(f) || f.Kind != ValueField || len(f.FieldPath) != 1 || f.FieldPath[0].IsIndex || f.FieldPath[0].Name == "" {
+		return false, fmt.Errorf("unsupported field")
+	}
+	c := &Condition{Field: f.FieldPath[0].Name, Operator: v.Operator, CaseInsensitive: v.Insensitive, IsOptional: f.Optional, Negated: v.Negated}
+	if v.Kind == ValueMembership {
+		c.Operator = "in"
+		c.RHS = &Operand{Kind: OperandList}
+	}
+	for _, item := range v.Children[1:] {
+		if item == nil || !eventOracleValuePayload(item) || item.Kind != ValueLiteral || item.Literal == nil {
+			return false, fmt.Errorf("unsupported value operand")
+		}
+		if v.Kind == ValueMembership {
+			c.RHS.Items = append(c.RHS.Items, *item.Literal)
+		} else {
+			if c.RHS != nil {
+				return false, fmt.Errorf("bad comparison arity")
+			}
+			c.RHS = item.Literal
+		}
+	}
+	return eventOracleCondition(c, event)
+}
+
+func eventOracleValuePayload(v *ValueExpression) bool {
+	if v == nil {
+		return false
+	}
+	var expected ValueExpression
+	switch v.Kind {
+	case ValueGroup, ValueNot:
+		expected = ValueExpression{Kind: v.Kind, Children: v.Children}
+	case ValueBinary:
+		expected = ValueExpression{Kind: v.Kind, Operator: v.Operator, Children: v.Children}
+	case ValueMembership:
+		expected = ValueExpression{Kind: v.Kind, Negated: v.Negated, Insensitive: v.Insensitive, Children: v.Children}
+	case ValueField:
+		expected = ValueExpression{Kind: v.Kind, FieldPath: v.FieldPath, Optional: v.Optional}
+	case ValueLiteral:
+		expected = ValueExpression{Kind: v.Kind, Literal: v.Literal}
+	default:
+		return false
+	}
+	return reflect.DeepEqual(*v, expected)
 }
 
 // eventOracleCondition implements only the declared mapped keyword domain.

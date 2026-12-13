@@ -9,19 +9,9 @@ func TestExpressionPreservesNegatedPairwiseOr(t *testing.T) {
 	if result.Expression == nil {
 		t.Fatalf("expected expression, got nil with conditions %#v", result.Conditions)
 	}
-	if result.Expression.Operator != BooleanAnd {
-		t.Fatalf("expected top-level AND after De Morgan, got %#v", result.Expression)
-	}
-	if len(result.Expression.Children) != 3 {
-		t.Fatalf("expected three pair branches, got %#v", result.Expression)
-	}
-	for i, child := range result.Expression.Children {
-		if child.Operator != BooleanOr {
-			t.Fatalf("child %d should be OR branch, got %#v", i, child)
-		}
-		if len(child.Children) != 2 {
-			t.Fatalf("child %d should have two leaves, got %#v", i, child)
-		}
+	v := result.Expression.Value
+	if result.Expression.Operator != BooleanValue || v == nil || v.Negated || v.Expression.Kind != ValueNot || len(v.Expression.Children) != 1 || v.Expression.Children[0].Kind != ValueGroup {
+		t.Fatalf("expected authored grouped NOT, got %#v", result.Expression)
 	}
 	for i, condition := range result.Conditions {
 		if !condition.Negated {

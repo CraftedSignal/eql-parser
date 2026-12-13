@@ -24,6 +24,27 @@ func eqlShape(res *eql.ParseResult, e *eql.ConditionExpression) string {
 		return c.Field
 	case eql.BooleanScalar:
 		return "scalar(" + e.Scalar.Syntax + ")"
+	case eql.BooleanValue:
+		var shape func(*eql.ValueExpression) string
+		shape = func(v *eql.ValueExpression) string {
+			switch v.Kind {
+			case eql.ValueNot:
+				return "not(" + shape(v.Children[0]) + ")"
+			case eql.ValueGroup:
+				return shape(v.Children[0])
+			case eql.ValueBinary:
+				if v.Operator == "and" || v.Operator == "or" {
+					return v.Operator + "(" + shape(v.Children[0]) + "," + shape(v.Children[1]) + ")"
+				}
+				return shape(v.Children[0])
+			case eql.ValueField:
+				return v.FieldPath[0].Name
+			case eql.ValuePattern, eql.ValueMembership:
+				return shape(v.Children[0])
+			}
+			return "?"
+		}
+		return shape(e.Value.Expression)
 	}
 	parts := make([]string, len(e.Children))
 	for i, child := range e.Children {
@@ -59,7 +80,7 @@ func TestSigmaToEQLKeepsBooleanStructure(t *testing.T) {
 	for _, tc := range []struct{ condition, want string }{
 		{"(sel1 or sel2) and sel3", "and(or(a,b),c)"},
 		{"sel1 or sel2 and sel3", "or(a,and(b,c))"},
-		{"not (sel1 and sel2)", "or(!a,!b)"},
+		{"not (sel1 and sel2)", "not(and(a,b))"},
 		{"1 of sel* and not sel3", "and(or(a,b,c),!c)"},
 	} {
 		sig := sigma.ExtractConditions(sigmaRuleText(selections + "  condition: " + tc.condition + "\n"))
@@ -115,7 +136,7 @@ func TestEQLToSigmaKeepsBooleanStructure(t *testing.T) {
 		class       translateability
 	}{
 		{`any where a == "x" or b == "y"`, "or(a,b)", transField},
-		{`any where not (a == "x" and b == "y")`, "or(!a,!b)", transField},
+		{`any where not (a == "x" and b == "y")`, "not(and(a,b))", transField},
 		{`any where (a == "x" or b == "y") and c == "z"`, "and(or(a,b),c)", transField},
 		{`any where cidrMatch(d, "10.0.0.0/8") or a == "x"`, "or(d,a)", transField},
 		{`process where a == "x" or b == "y" | filter count > 25`, "or(a,b)", transAggregate},
@@ -162,5 +183,27 @@ func TestEQLToSigmaRejectsFunctionWrappedFields(t *testing.T) {
 	sig, _, ok = translateEQL(t, "any where `a/b` == \"x\" or c == \"y\"")
 	if !ok || sigmaShape(sig.Expression) != "or(a/b,c)" {
 		t.Errorf("`a/b` == \"x\" or c == \"y\": ok=%v Sigma %+v, want or(a/b,c)", ok, sig)
+	}
+}
+
+func TestGroupedNotTypedTranslationDomain(t *testing.T) {
+	for _, q := range []string{
+		`any where not (startsWith(a, "x") and b == "yes")`,
+		`any where not (a : "x" or b like "y*")`,
+		`any where not (a == b or b > -1)`,
+	} {
+		_, _, ok := translateEQL(t, q)
+		if !ok {
+			t.Errorf("previously supported atoms rejected: %s", q)
+		}
+	}
+	for _, q := range []string{
+		`any where not (length(a) > 1 and b == "yes")`,
+		`any where not (a + 1 == 2 or b == "yes")`,
+	} {
+		_, _, ok := translateEQL(t, q)
+		if ok {
+			t.Errorf("unsupported atom accepted: %s", q)
+		}
 	}
 }

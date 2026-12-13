@@ -359,7 +359,21 @@ func (b *sigmaConditionBuilder) term(e *eql.ConditionExpression) (string, bool) 
 		}
 		return b.selection(c, e.Scalar.Negated)
 	case eql.BooleanValue:
-		return "", false
+		if e.PipeStage > 0 {
+			b.class = transAggregate
+			return "", true
+		}
+		if e.Value == nil {
+			return "", false
+		}
+		term, ok := b.valueTerm(e.Value.Expression)
+		if !ok {
+			return "", false
+		}
+		if e.Value.Negated {
+			term = "not (" + term + ")"
+		}
+		return term, true
 	case eql.BooleanAnd, eql.BooleanOr:
 		// Only explicit Boolean groups may recurse into child selections.
 	default:
@@ -380,6 +394,111 @@ func (b *sigmaConditionBuilder) term(e *eql.ConditionExpression) (string, bool) 
 		parts = append(parts, part)
 	}
 	return strings.Join(parts, " "+string(e.Operator)+" "), true
+}
+
+// valueTerm translates only typed grouped predicates built from the same
+// field/literal atomic domain as selection; unsupported children reject all.
+func (b *sigmaConditionBuilder) valueTerm(v *eql.ValueExpression) (string, bool) {
+	if v == nil {
+		return "", false
+	}
+	if v.Kind == eql.ValueGroup || v.Kind == eql.ValueNot {
+		if len(v.Children) != 1 {
+			return "", false
+		}
+		part, ok := b.valueTerm(v.Children[0])
+		if !ok {
+			return "", false
+		}
+		if v.Kind == eql.ValueNot {
+			return "not (" + part + ")", true
+		}
+		return "(" + part + ")", true
+	}
+	if v.Kind == eql.ValueBinary && (v.Operator == "and" || v.Operator == "or") {
+		if len(v.Children) != 2 {
+			return "", false
+		}
+		left, ok := b.valueTerm(v.Children[0])
+		if !ok {
+			return "", false
+		}
+		right, ok := b.valueTerm(v.Children[1])
+		if !ok {
+			return "", false
+		}
+		return "(" + left + " " + v.Operator + " " + right + ")", true
+	}
+	if v.Kind != eql.ValueBinary && v.Kind != eql.ValueMembership && v.Kind != eql.ValuePattern && v.Kind != eql.ValueCall {
+		return "", false
+	}
+	if len(v.Children) < 2 {
+		return "", false
+	}
+	f := v.Children[0]
+	if f == nil || f.Kind != eql.ValueField || len(f.FieldPath) == 0 {
+		return "", false
+	}
+	names := make([]string, len(f.FieldPath))
+	for i, segment := range f.FieldPath {
+		if segment.IsIndex || segment.Name == "" {
+			return "", false
+		}
+		names[i] = segment.Name
+	}
+	c := eql.Condition{Field: strings.Join(names, "."), Operator: v.Operator, CaseInsensitive: v.Insensitive}
+	if v.Kind == eql.ValueCall {
+		switch v.Name {
+		case "cidrMatch", "cidrmatch", "startsWith", "endsWith", "stringContains", "wildcard":
+			c.Operator = v.Name
+		default:
+			return "", false
+		}
+	}
+	if v.Kind == eql.ValuePattern && v.Operator == ":" {
+		c.CaseInsensitive = true
+	}
+	if v.Kind == eql.ValueMembership {
+		c.Operator = "in"
+	}
+	if v.Kind == eql.ValueBinary && len(v.Children) != 2 {
+		return "", false
+	}
+	for _, item := range v.Children[1:] {
+		if item != nil && v.Kind == eql.ValueBinary && item.Kind == eql.ValueField && len(item.FieldPath) > 0 {
+			parts := make([]string, len(item.FieldPath))
+			for i, segment := range item.FieldPath {
+				if segment.IsIndex || segment.Name == "" {
+					return "", false
+				}
+				parts[i] = segment.Name
+			}
+			c.ValueIsField = true
+			c.Alternatives = append(c.Alternatives, strings.Join(parts, "."))
+			continue
+		}
+		if item != nil && item.Kind == eql.ValueUnary && (item.Operator == "-" || item.Operator == "+") && len(item.Children) == 1 && item.Children[0] != nil && item.Children[0].Kind == eql.ValueLiteral && item.Children[0].Literal != nil && item.Children[0].Literal.Kind == eql.OperandNumber {
+			c.Alternatives = append(c.Alternatives, item.Operator+item.Children[0].Literal.Text)
+			continue
+		}
+		if item == nil || item.Kind != eql.ValueLiteral || item.Literal == nil {
+			return "", false
+		}
+		lit := item.Literal
+		if lit.Kind != eql.OperandString && lit.Kind != eql.OperandNumber && lit.Kind != eql.OperandBool && lit.Kind != eql.OperandNull {
+			return "", false
+		}
+		text := lit.Text
+		if lit.Kind == eql.OperandNull {
+			text = "null"
+		}
+		c.Alternatives = append(c.Alternatives, text)
+	}
+	c.Value = c.Alternatives[0]
+	if len(c.Alternatives) == 1 {
+		c.Alternatives = nil
+	}
+	return b.selection(c, v.Negated)
 }
 
 // selection adds c's units as selections OR'd together and returns their term.

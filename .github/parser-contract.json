@@ -62,12 +62,22 @@
           "path": "semantic_truth_table_test.go",
           "symbol": "TestEventOracleConditionDomain",
           "what_it_asserts": "Typed RHS controls matching and unsupported operand and condition shapes are rejected, including null-bearing membership and nullable case-insensitive comparisons."
+        },
+        {
+          "path": "null_membership_optimizer_test.go",
+          "symbol": "TestNullMembershipGroupedNegationProjection",
+          "what_it_asserts": "Authored grouped NOT remains distinct from distributed NOT through typed public projections and JSON."
+        },
+        {
+          "path": "cmd/generated-corpus/eql_null_membership_native_test.go",
+          "symbol": "TestEQLNullMembershipNativeResiduals",
+          "what_it_asserts": "A finite source-derived mapped keyword residual oracle compares independent expected IDs with three Lucene query results; it does not execute the Elasticsearch optimizer."
         }
       ],
       "evidence_strength": [
         "semantic"
       ],
-      "remaining_gap": "The nullable oracle covers only known flat indexed scalar keyword fields without normalizers, substitutions or filtering; unmapped planning, nullable case-insensitive comparisons, null-bearing membership, multivalued fields, computed operands and opaque functions remain excluded. Source-derived expectations do not certify live backend execution."
+      "remaining_gap": "The general nullable oracle covers only known flat indexed scalar keyword fields without normalizers, substitutions or filtering and excludes null-bearing membership. A separate finite source-derived null-membership residual oracle covers only its listed templates and does not execute the Elasticsearch optimizer. Unmapped planning, nullable case-insensitive comparisons, multivalued fields, computed operands and opaque functions remain excluded."
     },
     {
       "id": "eql.correlation-scope",
