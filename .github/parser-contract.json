@@ -36,7 +36,7 @@
     ".github/real-query-corpus.json": "770c0ef058ddd3e338026debd4da7d4e635b1943e2d93b998d13349cb6b76de0",
     "function_trailing_comma_test.go": "80959c0f0cf1bf51e4f71defac04bc6a4445c03ef1b25466f6fad50ae74c819c",
     "legacy_call_regression_test.go": "24a189ec0e7bd84964750b8a5f649dbd52ffef0da165606315b1607a70b8519b",
-    "legacy_originals_test.go": "6195e0f39dc8f080b3a49be337a2feb1b84341dc30ac69f39cf68d1726c50b33",
+    "legacy_originals_test.go": "7447cc16fa77d08d9a1d263c0969c1fa8ce86569cbc1ae5f72e2c06f41c3336b",
     "sigma_roundtrip_test.go": "564d689de6db9e0c27e4b20c744f11ad64bbf291d5942c9c97d5b3b40140c83a"
   },
   "capabilities": [
