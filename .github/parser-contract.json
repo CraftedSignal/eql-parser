@@ -6,9 +6,9 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "cdb78d02b08ecd5d00fd9a3172f0f0597395778c47b04c4c461c7dac4d7d0d2b",
-    "semantic_truth_table_test.go": "a2ff8363fa125e30967a1d5067efe0eb2b2545a1debbc6e60d3bc09a83742c14",
-    "correlation_filter_expression_test.go": "a51147c4f5d7c5b8330e91548a547b528778843e95752b7ddc5c7baf9eefa68c",
+    "README.md": "a641a8b6d20c6c54899d8f7316f1e684a22bbae316882f694cbcb1126193b144",
+    "semantic_truth_table_test.go": "b31f212ca207b4739c9520657c3fc6d6245a38af9ebf13d9bb3769c98d8c6246",
+    "correlation_filter_expression_test.go": "34017dc5a4e7c3b47ff639e69f8d9564119e9630b8549c8da9e811b2fb3fe160",
     "resource_limits_test.go": "0cad3649d13648f60a0b82aea52f303e1776946ccdbdba3892a3c7d37d71f28d",
     ".github/workflows/fuzz.yml": "46396cc7c785ce9561cff6efbe2566a59dc1fc65fcebf46091747830d832815c",
     "AGENTS.md": "0cc191429533cc4f503f8294af2facd813e95e720445c0e74155b34b0e4aad98",
@@ -17,11 +17,11 @@
     "semantic_limits_test.go": "da3de22f69831d7d6bff0b568fe62ac7c435a39cfc9a42e9fbc15983b6528624",
     "concurrency_test.go": "f33f2d6dacf8ccca0f815c2d63fac95221a485db16648cee8f7245c34353825f",
     "token_limit_test.go": "0ce06bb11cf895ed809267d819146caa21dae6e4ba66b41d4b58e6bc335a857e",
-    "generated_boolean_oracle_test.go": "bdfb91f5bd77b4b2b7b4b4965a0ab33c82e3a4dcfcb0d957de9e110710a0ca1a",
+    "generated_boolean_oracle_test.go": "709aa03c13ffb86395162fa35481f4e48d2abbebbf9a478e637940b7f064a650",
     "cmd/generated-corpus/sigma_wildcard_native_test.go": "904947751fbcb3c0a3fe6dfb58537e078aab27d2eeda1de27281b6e09d6d30df",
     "fuzz_recovery_test.go": "f7024504c34f6b92c368e08fc67bf8554015ed893fc5a6d12326b1446457dc26",
-    "fuzz_test.go": "86f369538f51a5d5ff63db292d45f2c4da5073acde6b6c2e3d7f87b29828463a",
-    ".github/workflows/test.yml": "c23f38b18feb210cbb09098a1dec1a53a4eaacd6d1c49d8e201ef366574b4080",
+    "fuzz_test.go": "14f66b0d755a36a0008e4e82b5cfb8dc5a4e3ef79e551f9502dcbea989890839",
+    ".github/workflows/test.yml": "2d9bdf3bf0d5165bac0b19140f092cca47fb1a2349c8076970b3d685ecc66075",
     "docs/FUZZING.md": "989c3fb4e60c6b597ab016a1f334d332d80d78dc223f53f1df808417ce440df9",
     "structured_smoke_test.go": "27a6f04a6730418c11a8cc8391b491a8e7786475c0f98d50fd0955ac1b0e5e73",
     "structured_stress_test.go": "9727f20bd0d391345575b98429698d9aa204db81493699efa10171ff10b73b15",
@@ -29,7 +29,9 @@
     "corpus_test.go": "32e727ce10d5b088f0919a44f804c06771fa4e62ac5599fff0eb054a6d842a90",
     "real_corpus_test.go": "590280a3c7ae80916a1462f6fb1f5e5b78d01995f39d044ea7ffa3232c8af10e",
     "large_corpus_test.go": "bf65ca46148e856e176373dfbb8af84aa55fe25689b88a5bed58a046549ed608",
-    "sigma_rules_corpus_test.go": "76ddcd3261a60cdd19966990ba449b63ecf92b39f5e6d09d16b29d710eceda49"
+    "sigma_rules_corpus_test.go": "76ddcd3261a60cdd19966990ba449b63ecf92b39f5e6d09d16b29d710eceda49",
+    "null_membership_optimizer_test.go": "4d6e96f8add438c50193b02bcb2103fc3119a3b4455bf9d3b08a91018a8c25ec",
+    "cmd/generated-corpus/eql_null_membership_native_test.go": "39f79886dc691e3b6d6bfaf88643681d6e802474aa03a67e2c877250a85cb4d4"
   },
   "capabilities": [
     {
