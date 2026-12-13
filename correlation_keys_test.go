@@ -190,7 +190,7 @@ func TestCorrelationKeyRawConditionCountContract(t *testing.T) {
 			t.Fatalf("until changed: %#v %#v", parse.Sequence.Until, semantic.Sequence.Until)
 		}
 		until := parse.Sequence.Until.Subquery
-		if until.Expression.Operator != eql.BooleanAnd || len(until.Expression.Children) != 2 || len(until.Conditions) != 2 || !until.Conditions[0].Negated || !until.Conditions[1].Negated || until.Conditions[0].Field != "event.type" || until.Conditions[1].Field != "process.name" || until.Conditions[1].Function != "endsWith" {
+		if until.Expression.Operator != eql.BooleanValue || until.Expression.Value == nil || until.Expression.Value.Expression.Kind != eql.ValueNot || len(until.Conditions) != 2 || !until.Conditions[0].Negated || !until.Conditions[1].Negated || until.Conditions[0].Field != "event.type" || until.Conditions[1].Field != "process.name" || until.Conditions[1].Function != "endsWith" {
 			t.Fatalf("until predicate changed: %#v", until)
 		}
 	}

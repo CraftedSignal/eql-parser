@@ -100,7 +100,7 @@ func TestLiteralNamedRHSAndBooleanOwnership(t *testing.T) {
 			t.Errorf("%s rewrote optional RHS: %+v", api, conditions)
 		}
 	}
-	if len(r.Errors)+len(s.Errors) != 0 || r.Expression == nil || r.Expression.Operator != BooleanAnd || s.Expression == nil || s.Expression.Operator != BooleanAnd {
+	if len(r.Errors)+len(s.Errors) != 0 || r.Expression == nil || r.Expression.Operator != BooleanValue || r.Expression.Value == nil || r.Expression.Value.Expression.Kind != ValueNot || s.Expression == nil || s.Expression.Operator != BooleanValue || s.Expression.Value == nil || s.Expression.Value.Expression.Kind != ValueNot {
 		t.Errorf("Boolean ownership/errors: %+v/%+v", r, s)
 	}
 }

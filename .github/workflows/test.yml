@@ -106,12 +106,12 @@ jobs:
             https://repo.maven.apache.org/maven2/org/apache/lucene/lucene-core/9.12.2/lucene-core-9.12.2.jar
           echo "3a5426c7082a16adfe39a55502eecf4e69547e62d3dcf292c730e228fbaad2fd  $RUNNER_TEMP/lucene-core-9.12.2.jar" | sha256sum --check
 
-      - name: Run native Java and Lucene wildcard oracle
+      - name: Run native Java and Lucene oracles
         run: |
           "$JAVA_HOME_21_X64/bin/java" -version
           EQL_WILDCARD_JAVA="$JAVA_HOME_21_X64/bin/java" \
           EQL_WILDCARD_LUCENE_JAR="$RUNNER_TEMP/lucene-core-9.12.2.jar" \
-            go test -run '^TestSigmaWildcardNativeEngines$' -v -count=1
+            go test -run '^(TestSigmaWildcardNativeEngines|TestEQLNullMembershipNativeResiduals)$' -v -count=1
 
   # Preserve the protected test status while requiring both parallel jobs.
   test:

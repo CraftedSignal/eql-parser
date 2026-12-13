@@ -92,6 +92,37 @@ func (b *eqlExpressionBuilder) eventQuery(query *EventQuery) *ConditionExpressio
 
 func (b *eqlExpressionBuilder) expr(expr Expr, negated bool) *ConditionExpression {
 	b.budget.node()
+	// Retain the authored ownership of a NOT chain over a Boolean group.
+	// Peel the chain once, charging each wrapper, even for atomic targets.
+	prefix := expr
+	for {
+		paren, ok := prefix.(*Paren)
+		if !ok {
+			break
+		}
+		b.budget.check(1)
+		prefix = paren.X
+	}
+	if _, ok := prefix.(*Not); ok {
+		current, atomicExpr, parity := expr, expr, false
+		for {
+			b.budget.check(1)
+			switch node := current.(type) {
+			case *Paren:
+				current = node.X
+			case *Not:
+				parity = !parity
+				current = node.X
+				atomicExpr = node.X
+			default:
+				if group, ok := current.(*Binary); ok && (group.Op == "and" || group.Op == "or") {
+					b.budget.node()
+					return &ConditionExpression{PipeStage: b.pipeStage, Operator: BooleanValue, Value: &ValuePredicate{Expression: valueExpressionFromAST(expr, b.budget), Negated: negated}}
+				}
+				return b.expr(atomicExpr, negated != parity)
+			}
+		}
+	}
 	atom := unwrap(expr)
 	switch typed := atom.(type) {
 	case *Binary:
@@ -109,8 +140,6 @@ func (b *eqlExpressionBuilder) expr(expr Expr, negated bool) *ConditionExpressio
 			}
 			return combineConditionExpressions(operator, b.expr(typed.L, negated), b.expr(typed.R, negated))
 		}
-	case *Not:
-		return b.expr(typed.X, !negated)
 	}
 	if valuePredicateAtom(atom, b.budget) {
 		b.budget.node()

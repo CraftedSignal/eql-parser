@@ -1,6 +1,9 @@
 package eql
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 func TestExpressionPreservesNegatedPairwiseOr(t *testing.T) {
 	result := ExtractConditions(`ProcessRollup2 where not (((process.command_line : "*whoami*" and image : "*cmd.exe") or (process.command_line : "*whoami*" and parent_image : "*winword.exe") or (image : "*cmd.exe" and parent_image : "*winword.exe")))`)
@@ -9,19 +12,29 @@ func TestExpressionPreservesNegatedPairwiseOr(t *testing.T) {
 	if result.Expression == nil {
 		t.Fatalf("expected expression, got nil with conditions %#v", result.Conditions)
 	}
-	if result.Expression.Operator != BooleanAnd {
-		t.Fatalf("expected top-level AND after De Morgan, got %#v", result.Expression)
-	}
-	if len(result.Expression.Children) != 3 {
-		t.Fatalf("expected three pair branches, got %#v", result.Expression)
-	}
-	for i, child := range result.Expression.Children {
-		if child.Operator != BooleanOr {
-			t.Fatalf("child %d should be OR branch, got %#v", i, child)
+	v := result.Expression.Value
+	field := func(names ...string) *ValueExpression {
+		var path []ValueFieldSegment
+		for _, name := range names {
+			path = append(path, ValueFieldSegment{Name: name})
 		}
-		if len(child.Children) != 2 {
-			t.Fatalf("child %d should have two leaves, got %#v", i, child)
-		}
+		return &ValueExpression{Kind: ValueField, FieldPath: path}
+	}
+	pattern := func(f *ValueExpression, text string) *ValueExpression {
+		return &ValueExpression{Kind: ValuePattern, Operator: ":", Children: []*ValueExpression{f, {Kind: ValueLiteral, Literal: &Operand{Kind: OperandString, Text: text}}}}
+	}
+	group := func(e *ValueExpression) *ValueExpression {
+		return &ValueExpression{Kind: ValueGroup, Children: []*ValueExpression{e}}
+	}
+	binary := func(op string, a, b *ValueExpression) *ValueExpression {
+		return &ValueExpression{Kind: ValueBinary, Operator: op, Children: []*ValueExpression{a, b}}
+	}
+	command := func() *ValueExpression { return pattern(field("process", "command_line"), "*whoami*") }
+	image := func() *ValueExpression { return pattern(field("image"), "*cmd.exe") }
+	parent := func() *ValueExpression { return pattern(field("parent_image"), "*winword.exe") }
+	want := &ValueExpression{Kind: ValueNot, Children: []*ValueExpression{group(group(binary("or", binary("or", group(binary("and", command(), image())), group(binary("and", command(), parent()))), group(binary("and", image(), parent())))))}}
+	if result.Expression.Operator != BooleanValue || v == nil || v.Negated || !reflect.DeepEqual(v.Expression, want) || len(result.Conditions) != 6 {
+		t.Fatalf("expected authored grouped NOT, got %#v", result.Expression)
 	}
 	for i, condition := range result.Conditions {
 		if !condition.Negated {

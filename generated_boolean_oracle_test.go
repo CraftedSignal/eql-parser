@@ -155,6 +155,9 @@ func assertGeneratedBooleanScope(t *testing.T, source *generatedBooleanSource, c
 // Fail closed before the truth interpreter: unsupported operands/flags must
 // never be silently interpreted as the literal equality source vocabulary.
 func generatedBooleanVocabulary(e *SemanticExpression, category string) error {
+	if e != nil && e.Operator == BooleanValue && e.PipeStage == 0 && e.Scalar == nil && e.Condition == nil && len(e.Children) == 0 && e.Value != nil {
+		return generatedBooleanValueVocabulary(e.Value.Expression)
+	}
 	if e == nil || e.PipeStage != 0 || e.Scalar != nil || e.Value != nil {
 		return fmt.Errorf("unsupported generated Boolean node: %+v", e)
 	}
@@ -195,6 +198,33 @@ func generatedBooleanVocabulary(e *SemanticExpression, category string) error {
 		}
 	}
 	return nil
+}
+
+func generatedBooleanValueVocabulary(v *ValueExpression) error {
+	if v == nil || !eventOracleValuePayload(v) {
+		return fmt.Errorf("missing value")
+	}
+	switch v.Kind {
+	case ValueGroup, ValueNot:
+		if len(v.Children) == 1 {
+			return generatedBooleanValueVocabulary(v.Children[0])
+		}
+	case ValueBinary:
+		if len(v.Children) != 2 {
+			break
+		}
+		if v.Operator == "and" || v.Operator == "or" {
+			if err := generatedBooleanValueVocabulary(v.Children[0]); err != nil {
+				return err
+			}
+			return generatedBooleanValueVocabulary(v.Children[1])
+		}
+		f, rhs := v.Children[0], v.Children[1]
+		if v.Operator == "==" && f != nil && eventOracleValuePayload(f) && f.Kind == ValueField && !f.Optional && len(f.FieldPath) == 1 && !f.FieldPath[0].IsIndex && (f.FieldPath[0].Name == "f0" || f.FieldPath[0].Name == "f1" || f.FieldPath[0].Name == "f2" || f.FieldPath[0].Name == "f3") && rhs != nil && eventOracleValuePayload(rhs) && rhs.Kind == ValueLiteral && rhs.Literal != nil && reflect.DeepEqual(*rhs.Literal, Operand{Kind: OperandString, Text: "yes"}) {
+			return nil
+		}
+	}
+	return fmt.Errorf("unsupported generated value: %+v", v)
 }
 
 func TestGeneratedBooleanOracleRejectsMutations(t *testing.T) {

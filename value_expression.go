@@ -21,8 +21,9 @@ const (
 	ValueRelationship ValueExpressionKind = "relationship"
 )
 
-// ValuePredicate is an unevaluated atomic value tree. Contextual NOT is kept
-// independently of internal NOT and NOT-IN, without Boolean reductions.
+// ValuePredicate is an unevaluated value tree, including authored NOT over a
+// Boolean group. Contextual NOT is kept independently of internal NOT and
+// NOT-IN, without Boolean reductions.
 type ValuePredicate struct {
 	Expression *ValueExpression `json:"expression"`
 	Negated    bool             `json:"negated,omitempty"`
