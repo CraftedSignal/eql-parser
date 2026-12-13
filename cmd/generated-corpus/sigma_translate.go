@@ -435,7 +435,34 @@ func (b *sigmaConditionBuilder) valueTerm(v *eql.ValueExpression) (string, bool)
 	if len(v.Children) < 2 {
 		return "", false
 	}
-	f := v.Children[0]
+	unwrapGroup := func(node *eql.ValueExpression) *eql.ValueExpression {
+		for node != nil && node.Kind == eql.ValueGroup {
+			if len(node.Children) != 1 {
+				return nil
+			}
+			node = node.Children[0]
+		}
+		return node
+	}
+	operands := append([]*eql.ValueExpression(nil), v.Children...)
+	for i := range operands {
+		operands[i] = unwrapGroup(operands[i])
+	}
+	op := v.Operator
+	if v.Kind == eql.ValueBinary && len(operands) == 2 && operands[0] != nil && operands[0].Kind != eql.ValueField && operands[1] != nil && operands[1].Kind == eql.ValueField {
+		operands[0], operands[1] = operands[1], operands[0]
+		switch op {
+		case "<":
+			op = ">"
+		case "<=":
+			op = ">="
+		case ">":
+			op = "<"
+		case ">=":
+			op = "<="
+		}
+	}
+	f := operands[0]
 	if f == nil || f.Kind != eql.ValueField || len(f.FieldPath) == 0 {
 		return "", false
 	}
@@ -446,11 +473,21 @@ func (b *sigmaConditionBuilder) valueTerm(v *eql.ValueExpression) (string, bool)
 		}
 		names[i] = segment.Name
 	}
-	c := eql.Condition{Field: strings.Join(names, "."), Operator: v.Operator, CaseInsensitive: v.Insensitive}
+	c := eql.Condition{Field: strings.Join(names, "."), Operator: op, CaseInsensitive: v.Insensitive}
 	if v.Kind == eql.ValueCall {
-		switch v.Name {
-		case "cidrMatch", "cidrmatch", "startsWith", "endsWith", "stringContains", "wildcard":
-			c.Operator = v.Name
+		switch strings.ToLower(v.Name) {
+		case "cidrmatch":
+			c.Operator = "cidrMatch"
+		case "startswith":
+			c.Operator = "startsWith"
+		case "endswith":
+			c.Operator = "endsWith"
+		case "stringcontains":
+			c.Operator = "stringContains"
+		case "wildcard":
+			c.Operator = "wildcard"
+		case "match":
+			c.Operator = "match"
 		default:
 			return "", false
 		}
@@ -464,7 +501,7 @@ func (b *sigmaConditionBuilder) valueTerm(v *eql.ValueExpression) (string, bool)
 	if v.Kind == eql.ValueBinary && len(v.Children) != 2 {
 		return "", false
 	}
-	for _, item := range v.Children[1:] {
+	for _, item := range operands[1:] {
 		if item != nil && v.Kind == eql.ValueBinary && item.Kind == eql.ValueField && len(item.FieldPath) > 0 {
 			parts := make([]string, len(item.FieldPath))
 			for i, segment := range item.FieldPath {

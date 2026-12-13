@@ -7,6 +7,8 @@ import (
 // fuzzSeeds are inputs exercising every corner of the grammar, used to seed
 // both native fuzzing and the stress harness.
 var fuzzSeeds = []string{
+	`process where not (a in (null) and a == "yes")`,
+	`process where not (a in (null) or a == "yes")`,
 	`process where process.name == "cmd.exe"`,
 	`any where true`,
 	`process where process.name in ("a", "b", "c")`,

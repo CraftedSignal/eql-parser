@@ -1,6 +1,7 @@
 package main
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -205,5 +206,34 @@ func TestGroupedNotTypedTranslationDomain(t *testing.T) {
 		if ok {
 			t.Errorf("unsupported atom accepted: %s", q)
 		}
+	}
+}
+
+func TestGroupedNotTranslationRetainsAtomicParity(t *testing.T) {
+	for _, atom := range []string{`match(a, "x")`, `STARTSWITH(a, "x")`, `endswith(a, "x")`, `STRINGCONTAINS(a, "x")`, `"x" == a`, `10 < a`, `(a) == ("x")`} {
+		direct := eql.ExtractConditions("any where " + atom)
+		grouped := eql.ExtractConditions("any where not (" + atom + ` and b == "yes")`)
+		directDet, directClass, directOK := EQLToSigmaDetection(direct)
+		groupedDet, groupedClass, groupedOK := EQLToSigmaDetection(grouped)
+		if directOK != groupedOK || directClass != groupedClass {
+			t.Errorf("%s: direct=%v/%s group=%v/%s", atom, directOK, directClass, groupedOK, groupedClass)
+			continue
+		}
+		if !directOK {
+			continue
+		}
+		if !reflect.DeepEqual(directDet["sel0_0"], groupedDet["sel0_0"]) {
+			t.Errorf("%s: atomic selection changed: %v vs %v", atom, directDet["sel0_0"], groupedDet["sel0_0"])
+		}
+	}
+	b := &sigmaConditionBuilder{det: map[string]any{}, class: transField}
+	v := eql.AnalyzeQuery(`any where not (match(a, "x") and b == "yes")`).Expression.Value.Expression
+	if _, ok := b.valueTerm(v); !ok {
+		t.Fatal("typed match atom lost lower-level selection support")
+	}
+	direct := &sigmaConditionBuilder{det: map[string]any{}, class: transField}
+	condition := eql.ExtractConditions(`any where match(a, "x")`).Conditions[0]
+	if _, ok := direct.selection(condition, false); !ok || !reflect.DeepEqual(direct.det["sel0_0"], b.det["sel0_0"]) {
+		t.Fatalf("match selection changed: %v vs %v", direct.det, b.det)
 	}
 }

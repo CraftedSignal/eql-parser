@@ -11,14 +11,14 @@
   },
   {
     "query": "process where a in (\"yes\", null)",
-    "identity": "in[string:yes,null]",
+    "identity": "in[string:\"yes\",null]",
     "ids": [
       "yes"
     ]
   },
   {
     "query": "process where not a in (\"yes\", null)",
-    "identity": "not(in[string:yes,null])",
+    "identity": "not(in[string:\"yes\",null])",
     "ids": [
       "missing",
       "null",
@@ -29,31 +29,31 @@
   },
   {
     "query": "process where a in (null) or a == \"yes\"",
-    "identity": "or(in[null],eq[string:yes])",
+    "identity": "or(in[null],eq[string:\"yes\"])",
     "ids": [
       "yes"
     ]
   },
   {
     "query": "process where a == \"yes\" or a in (null)",
-    "identity": "or(eq[string:yes],in[null])",
+    "identity": "or(eq[string:\"yes\"],in[null])",
     "ids": [
       "yes"
     ]
   },
   {
     "query": "process where a in (null) and a == \"yes\"",
-    "identity": "and(in[null],eq[string:yes])",
+    "identity": "and(in[null],eq[string:\"yes\"])",
     "ids": []
   },
   {
     "query": "process where not (a in (null) and a == \"yes\")",
-    "identity": "not(group(and(in[null],eq[string:yes])))",
+    "identity": "not(group(and(in[null],eq[string:\"yes\"])))",
     "ids": []
   },
   {
     "query": "process where not a in (null) or not a == \"yes\"",
-    "identity": "or(not(in[null]),not(eq[string:yes]))",
+    "identity": "or(not(in[null]),not(eq[string:\"yes\"]))",
     "ids": [
       "missing",
       "null",
@@ -64,7 +64,7 @@
   },
   {
     "query": "process where not (a in (null) or a == \"yes\")",
-    "identity": "not(group(or(in[null],eq[string:yes])))",
+    "identity": "not(group(or(in[null],eq[string:\"yes\"])))",
     "ids": [
       "missing",
       "null",
@@ -75,12 +75,12 @@
   },
   {
     "query": "process where not a in (null) and not a == \"yes\"",
-    "identity": "and(not(in[null]),not(eq[string:yes]))",
+    "identity": "and(not(in[null]),not(eq[string:\"yes\"]))",
     "ids": []
   },
   {
     "query": "process where not not a in (\"yes\", null)",
-    "identity": "in[string:yes,null]",
+    "identity": "in[string:\"yes\",null]",
     "ids": [
       "yes"
     ]
@@ -97,14 +97,14 @@
   },
   {
     "query": "process where a in (null, \"yes\", null, \"yes\")",
-    "identity": "in[null,string:yes,null,string:yes]",
+    "identity": "in[null,string:\"yes\",null,string:\"yes\"]",
     "ids": [
       "yes"
     ]
   },
   {
     "query": "process where not a in (null, \"yes\", null, \"yes\")",
-    "identity": "not(in[null,string:yes,null,string:yes])",
+    "identity": "not(in[null,string:\"yes\",null,string:\"yes\"])",
     "ids": [
       "missing",
       "null",

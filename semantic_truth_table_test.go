@@ -280,6 +280,9 @@ func eventOracleMatches(t *testing.T, e *SemanticExpression, event map[string]*s
 		t.Fatal("missing expression")
 		return false
 	}
+	if err := eventOracleNodePayload(e); err != nil {
+		t.Fatal(err)
+	}
 	switch e.Operator {
 	case BooleanValue:
 		if e.Value == nil || e.Condition != nil || e.Scalar != nil || len(e.Children) != 0 {
@@ -323,6 +326,16 @@ func eventOracleMatches(t *testing.T, e *SemanticExpression, event map[string]*s
 		t.Fatalf("unsupported expression operator %q", e.Operator)
 		return false
 	}
+}
+
+func eventOracleNodePayload(e *SemanticExpression) error {
+	if e == nil {
+		return fmt.Errorf("missing expression")
+	}
+	if e.Operator != BooleanValue && e.Value != nil {
+		return fmt.Errorf("contradictory value predicate")
+	}
+	return nil
 }
 
 // eventOracleValue interprets only the same bounded atomic vocabulary as
@@ -526,5 +539,18 @@ func TestEventOracleConditionDomain(t *testing.T) {
 				t.Fatal("expected rejection")
 			}
 		})
+	}
+}
+
+func TestEventOracleRejectsContradictoryValuePayload(t *testing.T) {
+	for _, query := range []string{`process where a == "yes"`, `process where a == "yes" and b == "yes"`, `process where a == "yes" or b == "yes"`} {
+		e := AnalyzeQuery(query).Expression
+		e.Value = &ValuePredicate{Expression: &ValueExpression{Kind: ValueLiteral, Literal: &Operand{Kind: OperandBool, Text: "true"}}}
+		if err := eventOracleNodePayload(e); err == nil {
+			t.Errorf("ignored extra value for %s", query)
+		}
+	}
+	if _, err := eventOracleValue(&ValueExpression{Kind: ValueMembership, Children: []*ValueExpression{{Kind: ValueField, FieldPath: []ValueFieldSegment{{Name: "a"}}}, {Kind: ValueLiteral, Literal: &Operand{Kind: OperandNull}}}}, nil); err == nil {
+		t.Fatal("typed null IN accepted")
 	}
 }

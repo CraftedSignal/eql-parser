@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -88,7 +89,7 @@ func nullOperand(v eql.Operand) (string, error) {
 		return "null", nil
 	}
 	if v.Kind == eql.OperandString && reflect.DeepEqual(v, eql.Operand{Kind: eql.OperandString, Text: v.Text}) {
-		return "string:" + v.Text, nil
+		return "string:" + strconv.Quote(v.Text), nil
 	}
 	return "", fmt.Errorf("unsupported operand")
 }
@@ -165,6 +166,23 @@ func nullExtractTree(e *eql.ConditionExpression, cs []eql.Condition) (*eql.Seman
 	if e == nil {
 		return nil, fmt.Errorf("missing extraction")
 	}
+	// Validate the raw union before conversion can discard its index or payloads.
+	switch e.Operator {
+	case eql.BooleanCondition:
+		if e.Scalar != nil || e.Value != nil || len(e.Children) != 0 {
+			return nil, fmt.Errorf("invalid condition payload")
+		}
+	case eql.BooleanValue:
+		if e.ConditionIndex != 0 || e.Scalar != nil || e.Value == nil || len(e.Children) != 0 {
+			return nil, fmt.Errorf("invalid value payload")
+		}
+	case eql.BooleanAnd, eql.BooleanOr:
+		if e.ConditionIndex != 0 || e.Scalar != nil || e.Value != nil || len(e.Children) != 2 {
+			return nil, fmt.Errorf("invalid group payload")
+		}
+	default:
+		return nil, fmt.Errorf("unsupported extraction operator")
+	}
 	out := &eql.SemanticExpression{Operator: e.Operator, PipeStage: e.PipeStage, Scalar: e.Scalar, Value: e.Value}
 	if e.Operator == eql.BooleanCondition {
 		if e.ConditionIndex < 0 || e.ConditionIndex >= len(cs) {
@@ -187,11 +205,11 @@ func nullResidual(e *eql.SemanticExpression) (string, error) {
 		return "", err
 	}
 	switch shape {
-	case "in[null]", "in[null,null]", "not(in[null])", "and(in[null],eq[string:yes])", "not(group(and(in[null],eq[string:yes])))", "and(not(in[null]),not(eq[string:yes]))":
+	case "in[null]", "in[null,null]", "not(in[null])", "and(in[null],eq[string:\"yes\"])", "not(group(and(in[null],eq[string:\"yes\"])))", "and(not(in[null]),not(eq[string:\"yes\"]))":
 		return "EMPTY", nil
-	case "in[string:yes,null]", "in[null,string:yes,null,string:yes]", "or(in[null],eq[string:yes])", "or(eq[string:yes],in[null])":
+	case "in[string:\"yes\",null]", "in[null,string:\"yes\",null,string:\"yes\"]", "or(in[null],eq[string:\"yes\"])", "or(eq[string:\"yes\"],in[null])":
 		return "TERMS", nil
-	case "not(in[string:yes,null])", "not(in[null,string:yes,null,string:yes])", "not(group(or(in[null],eq[string:yes])))", "or(not(in[null]),not(eq[string:yes]))":
+	case "not(in[string:\"yes\",null])", "not(in[null,string:\"yes\",null,string:\"yes\"])", "not(group(or(in[null],eq[string:\"yes\"])))", "or(not(in[null]),not(eq[string:\"yes\"]))":
 		return "COMPLEMENT", nil
 	}
 	return "", fmt.Errorf("unsupported template %s", shape)
@@ -278,11 +296,11 @@ func TestEQLNullMembershipNativeResiduals(t *testing.T) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, java, "--class-path", jar, "testdata/NullMembershipNativeCheck.java")
 	cmd.WaitDelay = 2 * time.Second
-	output := &nativeOracleOutput{}
+	output, stderr := &nativeOracleOutput{}, &nativeOracleOutput{}
 	cmd.Stdout = output
-	cmd.Stderr = output
+	cmd.Stderr = stderr
 	if err = cmd.Run(); err != nil {
-		t.Fatalf("native residuals: %v: %s", err, output.String())
+		t.Fatalf("native residuals: %v: stdout=%s stderr=%s", err, output.String(), stderr.String())
 	}
 	var results map[string][]string
 	if err = json.Unmarshal(output.Bytes(), &results); err != nil {
@@ -446,7 +464,7 @@ func TestEQLNullMembershipScopeAndQuotedNullControls(t *testing.T) {
 		return x
 	}()} {
 		got, err := nullTreeIdentity(e)
-		if err != nil || got != "in[string:null,null]" {
+		if err != nil || got != "in[string:\"null\",null]" {
 			t.Fatalf("quoted null identity: %s %v", got, err)
 		}
 		if _, err = nullResidual(e); err == nil {
@@ -469,5 +487,58 @@ func TestEQLNullMembershipScopeAndQuotedNullControls(t *testing.T) {
 	s.Conditions = append(s.Conditions, s.Conditions[0])
 	if err := nullScope(p, s); err == nil {
 		t.Error("accepted extra payload")
+	}
+}
+
+func TestEQLNullMembershipIdentityDelimiterControls(t *testing.T) {
+	for _, text := range []string{"yes,null", "yes]", "yes)", "yes,eq[string:yes]"} {
+		for _, query := range []string{
+			fmt.Sprintf(`process where a in (%q)`, text),
+			fmt.Sprintf(`process where not (a in (%q) or a == "yes")`, text),
+		} {
+			p, s := eql.ExtractConditions(query), eql.AnalyzeQuery(query)
+			if len(p.Errors) != 0 || len(s.Errors) != 0 {
+				t.Fatalf("invalid control %q: %v %v", query, p.Errors, s.Errors)
+			}
+			raw, err := nullExtractTree(p.Expression, p.Conditions)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, e := range []*eql.SemanticExpression{raw, s.Expression} {
+				if _, err := nullResidual(e); err == nil {
+					t.Errorf("accepted unsupported %s", query)
+				}
+			}
+		}
+	}
+	for _, query := range []string{`process where a in ("yes", null)`, `process where not (a in (null) or a == "yes")`} {
+		p, s := eql.ExtractConditions(query), eql.AnalyzeQuery(query)
+		raw, err := nullExtractTree(p.Expression, p.Conditions)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range []*eql.SemanticExpression{raw, s.Expression} {
+			if _, err := nullResidual(e); err != nil {
+				t.Errorf("rejected supported %s: %v", query, err)
+			}
+		}
+	}
+}
+
+func TestEQLNullMembershipRawExclusivePayload(t *testing.T) {
+	for _, query := range []string{`process where a in (null) and a == "yes"`, `process where not (a in (null) or a == "yes")`} {
+		p := eql.ExtractConditions(query)
+		if p.Expression == nil || p.Expression.Operator == eql.BooleanCondition {
+			t.Fatalf("unexpected tree %s", query)
+		}
+		p.Expression.ConditionIndex = 1
+		if _, err := nullExtractTree(p.Expression, p.Conditions); err == nil {
+			t.Errorf("accepted noncondition index: %s", query)
+		}
+	}
+	p := eql.ExtractConditions(`process where a in (null)`)
+	p.Expression.Value = &eql.ValuePredicate{}
+	if _, err := nullExtractTree(p.Expression, p.Conditions); err == nil {
+		t.Error("accepted condition value")
 	}
 }
