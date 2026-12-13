@@ -7,7 +7,7 @@
   ],
   "evidence_files": {
     "README.md": "cdb78d02b08ecd5d00fd9a3172f0f0597395778c47b04c4c461c7dac4d7d0d2b",
-    "semantic_truth_table_test.go": "78e24e7f0da1e065d5c69773598426fd36997737debfc6431433908f40814488",
+    "semantic_truth_table_test.go": "a2ff8363fa125e30967a1d5067efe0eb2b2545a1debbc6e60d3bc09a83742c14",
     "correlation_filter_expression_test.go": "a51147c4f5d7c5b8330e91548a547b528778843e95752b7ddc5c7baf9eefa68c",
     "resource_limits_test.go": "0cad3649d13648f60a0b82aea52f303e1776946ccdbdba3892a3c7d37d71f28d",
     ".github/workflows/fuzz.yml": "46396cc7c785ce9561cff6efbe2566a59dc1fc65fcebf46091747830d832815c",
@@ -52,12 +52,22 @@
           "path": "semantic_truth_table_test.go",
           "symbol": "TestOptionalPresenceTruthTables",
           "what_it_asserts": "Explicit optional ==null/!=null predicates distinguish missing, null, empty and present values under combinations and NOT."
+        },
+        {
+          "path": "semantic_truth_table_test.go",
+          "symbol": "TestMappedNullablePredicateTruthTables",
+          "what_it_asserts": "Source-derived mapped indexed scalar keyword match expectations cover seven states and case-sensitive comparisons, nonnull membership, null presence, Boolean combinations and typed equality unions through original/rendered extraction and analysis."
+        },
+        {
+          "path": "semantic_truth_table_test.go",
+          "symbol": "TestEventOracleConditionDomain",
+          "what_it_asserts": "Typed RHS controls matching and unsupported operand and condition shapes are rejected, including null-bearing membership and nullable case-insensitive comparisons."
         }
       ],
       "evidence_strength": [
         "semantic"
       ],
-      "remaining_gap": "This oracle excludes ordinary nullable comparisons, multivalued fields and opaque functions; its evaluator explicitly rejects structured value predicates, so it does not certify every typed/computed operand's execution meaning."
+      "remaining_gap": "The nullable oracle covers only known flat indexed scalar keyword fields without normalizers, substitutions or filtering; unmapped planning, nullable case-insensitive comparisons, null-bearing membership, multivalued fields, computed operands and opaque functions remain excluded. Source-derived expectations do not certify live backend execution."
     },
     {
       "id": "eql.correlation-scope",

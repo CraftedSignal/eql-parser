@@ -121,9 +121,7 @@ func TestMembershipPredicateTruthTables(t *testing.T) {
 	}
 }
 
-// Only explicit ==null/!=null tests admit missing/null values. Elastic documents
-// these optional-field comparisons as absence/presence checks. Ordinary nullable
-// comparisons, multivalued fields and opaque functions are outside this oracle.
+// These optional presence checks cover mapped fields; unmapped planning is excluded.
 func TestOptionalPresenceTruthTables(t *testing.T) {
 	cases := []struct {
 		expression string
@@ -157,6 +155,66 @@ func TestOptionalPresenceTruthTables(t *testing.T) {
 					}
 					events = append(events, event)
 					expected = append(expected, tc.want(a >= 2, b >= 2))
+				}
+			}
+			assertEventTruthTable(t, "process where "+tc.expression, events, expected)
+		})
+	}
+}
+
+// These rows model known flat indexed keyword fields with no normalizer,
+// null_value, ignore_above or filtering. Missing/nil means no indexed value;
+// optional markers do not model unmapped-field planning. Expectations derive
+// from native query translation at Elasticsearch commit 4c2ca9ea6e3ed7d649327d94297960dd3d60b594,
+// not generic nullable processors or live backend execution. Null-bearing IN is excluded.
+func TestMappedNullablePredicateTruthTables(t *testing.T) {
+	cases := []struct {
+		expression string
+		want       func(a, b int) bool
+	}{
+		{`a == "yes"`, func(a, b int) bool { return a == 3 }},
+		{`a != "yes"`, func(a, b int) bool { return a != 3 }},
+		{`not (a == "yes")`, func(a, b int) bool { return a != 3 }},
+		{`not (a != "yes")`, func(a, b int) bool { return a == 3 }},
+		{`?a == "yes"`, func(a, b int) bool { return a == 3 }},
+		{`?a != "yes"`, func(a, b int) bool { return a != 3 }},
+		{`a == ""`, func(a, b int) bool { return a == 2 }},
+		{`a == "null"`, func(a, b int) bool { return a == 6 }},
+		{`a == null`, func(a, b int) bool { return a < 2 }},
+		{`a != null`, func(a, b int) bool { return a >= 2 }},
+		{`?a == null`, func(a, b int) bool { return a < 2 }},
+		{`?a != null`, func(a, b int) bool { return a >= 2 }},
+		{`a in ("yes")`, func(a, b int) bool { return a == 3 }},
+		{`a in ("yes", "no", "yes")`, func(a, b int) bool { return a == 3 || a == 4 }},
+		{`a not in ("yes", "no")`, func(a, b int) bool { return a != 3 && a != 4 }},
+		{`not (a in ("yes", "no"))`, func(a, b int) bool { return a != 3 && a != 4 }},
+		{`a == null or a == "null"`, func(a, b int) bool { return a < 2 || a == 6 }},
+		{`a == null or a == "yes"`, func(a, b int) bool { return a < 2 || a == 3 }},
+		{`not (a == null or a == "yes")`, func(a, b int) bool { return a >= 2 && a != 3 }},
+		{`a == "yes" and b == "yes"`, func(a, b int) bool { return a == 3 && b == 3 }},
+		{`a == "yes" or b == "yes"`, func(a, b int) bool { return a == 3 || b == 3 }},
+		{`not (a == "yes" and b == "yes")`, func(a, b int) bool { return a != 3 || b != 3 }},
+		{`not (a == "yes" or b == "yes")`, func(a, b int) bool { return a != 3 && b != 3 }},
+		{`(a == null or a == "yes") and b != null`, func(a, b int) bool { return (a < 2 || a == 3) && b >= 2 }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.expression, func(t *testing.T) {
+			var events []map[string]*string
+			var expected []bool
+			for a := 0; a < 7; a++ {
+				for b := 0; b < 7; b++ {
+					event := map[string]*string{}
+					for name, state := range map[string]int{"a": a, "b": b} {
+						if state == 1 {
+							event[name] = nil
+						}
+						if state >= 2 {
+							value := []string{"", "yes", "no", "YES", "null"}[state-2]
+							event[name] = &value
+						}
+					}
+					events = append(events, event)
+					expected = append(expected, tc.want(a, b))
 				}
 			}
 			assertEventTruthTable(t, "process where "+tc.expression, events, expected)
@@ -245,54 +303,128 @@ func eventOracleMatches(t *testing.T, e *SemanticExpression, event map[string]*s
 		}
 		return (e.Scalar.Syntax == "true") != e.Scalar.Negated
 	case BooleanCondition:
-		c := e.Condition
-		if c == nil || len(e.Children) > 0 || c.RHS == nil {
-			t.Fatalf("malformed condition: %+v", e)
+		if len(e.Children) > 0 {
+			t.Fatal("condition has children")
 		}
-		if c.Function != "" || c.ValueIsField || len(c.CoFields) > 0 || c.Lineage != "" {
-			t.Fatalf("unsupported condition: %+v", c)
+		matched, err := eventOracleCondition(e.Condition, event)
+		if err != nil {
+			t.Fatal(err)
 		}
-		value, exists := event[c.Field]
-		matched := false
-		if c.RHS.Kind == OperandNull {
-			if !c.IsOptional || (c.Operator != "==" && c.Operator != "!=") {
-				t.Fatalf("unsupported null condition: %+v", c)
-			}
-			matched = value == nil
-			if c.Operator == "!=" {
-				matched = !matched
-			}
-		} else {
-			if !exists || value == nil {
-				t.Fatalf("ordinary comparison requires a present non-null string: %+v", c)
-			}
-			choices := c.Alternatives
-			if len(choices) == 0 {
-				if c.RHS.Kind != OperandString {
-					t.Fatalf("unsupported operand: %+v", c.RHS)
-				}
-				choices = []string{c.RHS.Text}
-			}
-			if c.Operator != "==" && c.Operator != "!=" && c.Operator != "in" {
-				t.Fatalf("unsupported operator %q", c.Operator)
-			}
-			if c.Operator == "!=" && len(choices) != 1 {
-				t.Fatal("ambiguous inequality alternatives")
-			}
-			for _, choice := range choices {
-				equal := *value == choice
-				if c.CaseInsensitive {
-					equal = strings.EqualFold(*value, choice)
-				}
-				matched = matched || equal
-			}
-			if c.Operator == "!=" {
-				matched = !matched
-			}
-		}
-		return matched != c.Negated
+		return matched
+
 	default:
 		t.Fatalf("unsupported expression operator %q", e.Operator)
 		return false
+	}
+}
+
+// eventOracleCondition implements only the declared mapped keyword domain.
+func eventOracleCondition(c *Condition, event map[string]*string) (bool, error) {
+	if c == nil || c.RHS == nil {
+		return false, fmt.Errorf("missing condition or RHS")
+	}
+	if c.Function != "" || c.ValueIsField || len(c.CoFields) > 0 || c.Lineage != "" {
+		return false, fmt.Errorf("unsupported condition: %+v", c)
+	}
+	if c.Operator != "==" && c.Operator != "!=" && c.Operator != "in" {
+		return false, fmt.Errorf("unsupported operator %q", c.Operator)
+	}
+	value := event[c.Field]
+	if c.CaseInsensitive && value == nil {
+		return false, fmt.Errorf("nullable case-insensitive comparison excluded")
+	}
+	items := []Operand{*c.RHS}
+	if c.RHS.Kind == OperandList {
+		if c.Operator == "!=" || len(c.RHS.Items) == 0 || c.RHS.Text != "" || c.RHS.Optional {
+			return false, fmt.Errorf("unsupported list")
+		}
+		items = c.RHS.Items
+	} else if c.Operator == "in" {
+		return false, fmt.Errorf("membership requires list")
+	}
+	for _, item := range items {
+		if item.Optional || len(item.Items) != 0 || (item.Kind != OperandString && item.Kind != OperandNull) || (item.Kind == OperandNull && (c.Operator == "in" || item.Text != "")) {
+			return false, fmt.Errorf("unsupported operand: %+v", item)
+		}
+	}
+	matched := false
+	for _, item := range items {
+		if item.Kind == OperandNull {
+			matched = matched || value == nil
+			continue
+		}
+		if value != nil {
+			equal := *value == item.Text
+			if c.CaseInsensitive {
+				equal = strings.EqualFold(*value, item.Text)
+			}
+			matched = matched || equal
+		}
+	}
+	if c.Operator == "!=" {
+		matched = !matched
+	}
+	return matched != c.Negated, nil
+}
+
+func TestEventOracleConditionDomain(t *testing.T) {
+	yes, no := "yes", "no"
+	str := Operand{Kind: OperandString, Text: "yes"}
+	null := Operand{Kind: OperandNull}
+	list := func(items ...Operand) *Operand { return &Operand{Kind: OperandList, Items: items} }
+	base := Condition{Field: "a", Operator: "==", RHS: &str, Value: "wrong", Alternatives: []string{"wrong"}}
+	if got, err := eventOracleCondition(&base, map[string]*string{"a": &yes}); err != nil || !got {
+		t.Fatalf("typed scalar: %t %v", got, err)
+	}
+	base.RHS = list(str, null)
+	for _, tc := range []struct {
+		value *string
+		want  bool
+	}{{nil, true}, {&yes, true}, {&no, false}} {
+		got, err := eventOracleCondition(&base, map[string]*string{"a": tc.value})
+		if err != nil || got != tc.want {
+			t.Fatalf("typed union: %t %v", got, err)
+		}
+	}
+	literalNull, empty := "null", ""
+	base.RHS = list(null, Operand{Kind: OperandString, Text: "null"})
+	for _, tc := range []struct {
+		value *string
+		want  bool
+	}{{nil, true}, {&literalNull, true}, {&yes, false}, {&empty, false}} {
+		got, err := eventOracleCondition(&base, map[string]*string{"a": tc.value})
+		if err != nil || got != tc.want {
+			t.Fatalf("null union: %t %v", got, err)
+		}
+	}
+	bad := []struct {
+		name  string
+		c     *Condition
+		event map[string]*string
+	}{
+		{"nil", nil, nil}, {"missing RHS", &Condition{Operator: "=="}, nil},
+		{"empty list", &Condition{Operator: "in", RHS: list()}, nil},
+		{"inequality list", &Condition{Operator: "!=", RHS: list(str)}, nil},
+		{"null IN", &Condition{Field: "a", Operator: "in", RHS: list(str, null)}, map[string]*string{"a": &yes}},
+		{"operator", &Condition{Operator: ":", RHS: &str}, nil},
+		{"function", &Condition{Operator: "==", RHS: &str, Function: "f"}, nil},
+		{"field", &Condition{Operator: "==", RHS: &str, ValueIsField: true}, nil},
+		{"cofields", &Condition{Operator: "==", RHS: &str, CoFields: []string{"b"}}, nil},
+		{"lineage", &Condition{Operator: "==", RHS: &str, Lineage: "x"}, nil},
+		{"nullable insensitive", &Condition{Operator: "==", RHS: &str, CaseInsensitive: true}, nil},
+	}
+	for _, kind := range []OperandKind{"unknown", OperandNumber, OperandBool, OperandField, OperandExpression, OperandList} {
+		bad = append(bad, struct {
+			name  string
+			c     *Condition
+			event map[string]*string
+		}{string(kind), &Condition{Field: "a", Operator: "in", RHS: list(str, Operand{Kind: kind})}, map[string]*string{"a": &yes}})
+	}
+	for _, tc := range bad {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := eventOracleCondition(tc.c, tc.event); err == nil {
+				t.Fatal("expected rejection")
+			}
+		})
 	}
 }
