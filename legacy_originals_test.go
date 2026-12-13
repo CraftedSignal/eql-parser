@@ -6,19 +6,22 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
 
 type legacyExpected struct {
-	Index     int    `json:"index"`
-	Category  string `json:"category"`
-	Ownership string `json:"ownership"`
-	Calls     []struct {
-		Name    string   `json:"name"`
-		Field   string   `json:"field"`
-		Strings []string `json:"string_args"`
-	} `json:"calls"`
+	Index     int                  `json:"index"`
+	Category  string               `json:"category"`
+	Ownership string               `json:"ownership"`
+	Calls     []legacyExpectedCall `json:"calls"`
+}
+
+type legacyExpectedCall struct {
+	Name    string   `json:"name"`
+	Field   string   `json:"field"`
+	Strings []string `json:"string_args"`
 }
 
 func legacyShape(e Expr, calls *[]*Call) string {
@@ -125,7 +128,7 @@ func TestLegacyTrailingCommaOriginalQueries(t *testing.T) {
 
 			// Every original call remains an opaque semantic leaf in the authored Boolean branch.
 			n := 0
-			projected := legacySemanticShape(sem.Expression, &n)
+			projected := legacySemanticShape(sem.Expression, &n, tc.Calls)
 			if projected != tc.Ownership {
 				t.Errorf("semantic ownership = %s; want %s", projected, tc.Ownership)
 			}
@@ -141,19 +144,37 @@ func TestLegacyTrailingCommaOriginalQueries(t *testing.T) {
 					t.Errorf("call %d values absent from extraction: %+v", i, ex.Conditions)
 				}
 			}
-			for _, v := range []any{ex, sem} {
-				raw, err := json.Marshal(v)
-				if err != nil || len(raw) == 0 {
-					t.Fatalf("JSON: %v", err)
-				}
+			raw, err := json.Marshal(sem)
+			if err != nil {
+				t.Fatal(err)
 			}
+			var decoded SemanticQuery
+			if err = json.Unmarshal(raw, &decoded); err != nil {
+				t.Fatal(err)
+			}
+			n = 0
+			if got := legacySemanticShape(decoded.Expression, &n, tc.Calls); got != tc.Ownership || !reflect.DeepEqual(decoded.EventCategories, []string{tc.Category}) {
+				t.Errorf("decoded semantic: %s %+v", got, decoded)
+			}
+			raw, err = json.Marshal(ex)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var decodedExtract ParseResult
+			if err = json.Unmarshal(raw, &decodedExtract); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(decodedExtract.Expression, ex.Expression) || !reflect.DeepEqual(decodedExtract.Conditions, ex.Conditions) || !reflect.DeepEqual(decodedExtract.EventCategories, ex.EventCategories) {
+				t.Error("decoded extraction lost projection")
+			}
+
 		})
 	}
 }
 
 const legacyOriginalExpectations = `[{"index":1101,"category":"process","ownership":"and(field(subtype.create),call0)","calls":[{"name":"wildcard","field":"process_name","string_args":["*.pif","*.pdf","*.docx","*.doc","*.xlsx","*.xls","*.pptx","*.ppt","*.txt","*.rtf","*.gif","*.jpg","*.png","*.bmp","*.vbs","*.vbe","*.bat","*.js","*.cmd","*.wsh","*.ps1","* "]}]},{"index":1136,"category":"process","ownership":"and(field(subtype.create),or(eq(process_name,\"uname\"),and(in(process_name,[\"cat\",\"more\",\"less\"]),call0)))","calls":[{"name":"wildcard","field":"command_line","string_args":["* /etc/issue*","* /proc/version*","* /etc/profile*","* /etc/services*","* /proc/cpuinfo*"]}]},{"index":1171,"category":"registry","ownership":"and(call0,call1)","calls":[{"name":"wildcard","field":"registry_path","string_args":["*\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\*\\Debugger","*\\Software\\Wow6432Node\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\*\\Debugger"]},{"name":"wildcard","field":"registry_path","string_args":["*\\sethc.exe\\*","*\\utilman.exe\\*","*\\narrator.exe\\*","*\\osk.exe\\*","*\\magnify.exe\\*","*\\displayswitch.exe\\*","*\\atbroker.exe\\*"]}]},{"index":1183,"category":"file","ownership":"and(not(field(subtype.delete)),call0)","calls":[{"name":"wildcard","field":"file_path","string_args":["*:\\Users\\*\\AppData\\Roaming\\Microsoft\\Templates\\Normal.dotm","*:\\Users\\AppData\\Roaming\\Microsoft\\Excel\\XLSTART\\PERSONAL.XLSB"]}]}]`
 
-func legacySemanticShape(e *SemanticExpression, calls *int) string {
+func legacySemanticShape(e *SemanticExpression, calls *int, expected []legacyExpectedCall) string {
 	if e == nil {
 		return "nil"
 	}
@@ -161,7 +182,7 @@ func legacySemanticShape(e *SemanticExpression, calls *int) string {
 	case BooleanAnd, BooleanOr:
 		parts := make([]string, len(e.Children))
 		for i, c := range e.Children {
-			parts[i] = legacySemanticShape(c, calls)
+			parts[i] = legacySemanticShape(c, calls, expected)
 		}
 		return string(e.Operator) + "(" + strings.Join(parts, ",") + ")"
 	case BooleanScalar:
@@ -170,6 +191,18 @@ func legacySemanticShape(e *SemanticExpression, calls *int) string {
 		}
 		i := *calls
 		*calls++
+		if i >= len(expected) || e.Scalar.Negated {
+			return "unexpected scalar"
+		}
+		want := expected[i]
+		parts := []string{want.Field}
+		for _, v := range want.Strings {
+			parts = append(parts, strconv.Quote(v))
+		}
+		syntax := want.Name + "(" + strings.Join(parts, ", ") + ")"
+		if e.Scalar.Syntax != syntax {
+			return fmt.Sprintf("wrong scalar %q", e.Scalar.Syntax)
+		}
 		return fmt.Sprintf("call%d", i)
 	case BooleanCondition:
 		c := e.Condition
