@@ -405,7 +405,7 @@ func TestEventOracleConditionDomain(t *testing.T) {
 		{"nil", nil, nil}, {"missing RHS", &Condition{Operator: "=="}, nil},
 		{"empty list", &Condition{Operator: "in", RHS: list()}, nil},
 		{"inequality list", &Condition{Operator: "!=", RHS: list(str)}, nil},
-		{"null IN", &Condition{Operator: "in", RHS: list(str, null)}, map[string]*string{"a": &yes}},
+		{"null IN", &Condition{Field: "a", Operator: "in", RHS: list(str, null)}, map[string]*string{"a": &yes}},
 		{"operator", &Condition{Operator: ":", RHS: &str}, nil},
 		{"function", &Condition{Operator: "==", RHS: &str, Function: "f"}, nil},
 		{"field", &Condition{Operator: "==", RHS: &str, ValueIsField: true}, nil},
