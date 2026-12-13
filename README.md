@@ -509,3 +509,19 @@ These exported fields are additive and use `json:"expression_incomplete,omitempt
 valid results retain their prior JSON shape. Consumers using unkeyed
 `ParseResult` or `SemanticQuery` struct literals must migrate to keyed literals.
 Public AST struct layouts remain unchanged.
+
+### Real-query inventory
+
+The checked-in `testdata/real_eql_corpus.jsonl` inventory records all 1,209
+original occurrences, including repeated names, and pins source and query
+hashes in `.github/real-query-corpus.json`. The mandatory corpus inventory
+check invokes `Parse` on the original input and `ExtractConditions` and
+`AnalyzeQuery` on every row, retaining complete native results and diagnostics.
+The original `Parse` result supplies the grammar-EOF consumption witness;
+extraction and analysis normalize their inputs. Diagnostic and incomplete
+results remain visible debt, including the legacy trailing-comma cases.
+
+Inventory integrity establishes accounting and invocation only. The source
+provenance and independent per-query semantic expectations remain unresolved;
+it does not establish vendor execution behavior or complete real-query support.
+The shared verifier's strict gate remains a separate release-readiness check.

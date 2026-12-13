@@ -23,6 +23,14 @@ jobs:
         with:
           lfs: true
 
+      - name: Checkout compatibility verifier
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: CraftedSignal/parser-testkit
+          ref: 6de9bad1efe5ab5aa4bea1d77b634c13bfed27d6
+          path: .parser-testkit
+          persist-credentials: false
+
       - name: Verify parser contract evidence
         uses: CraftedSignal/parser-testkit/contracts@73b4d3d328ba6c8274154f7eb745e658d7de73e5
 
@@ -48,7 +56,27 @@ jobs:
       # Keep every corpus and stress test in the coverage run. Combining
       # race instrumentation with atomic coverage makes those runs too costly.
       - name: Run full tests with coverage
-        run: go test -v -count=1 -timeout=10m -coverprofile=coverage.out ./...
+        env:
+          EQL_COMPATIBILITY_RESULTS: compatibility/results.jsonl
+        run: |
+          mkdir -p compatibility
+          go test -v -count=1 -timeout=10m -coverprofile=coverage.out ./...
+
+      - name: Corpus inventory integrity
+        if: always()
+        run: |
+          python3 .parser-testkit/scripts/compatibility_report.py --root . \
+            --manifest .github/real-query-corpus.json --results compatibility/results.jsonl \
+            --output compatibility/report.json --revision "$(git rev-parse HEAD)" --gate inventory
+
+      - name: Retain compatibility report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: eql-compatibility-${{ github.run_id }}-${{ github.run_attempt }}
+          path: compatibility/
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Run short tests with race detection
         run: go test -short -race -count=1 -timeout=5m ./...
