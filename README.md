@@ -31,7 +31,7 @@ fuzzed and mutated inputs.
 - **Pipes**: `head`, `tail`, plus the legacy `count`, `unique`, `unique_count`,
   `sort`, and `filter`.
 - **Permissive legacy acceptance**: single-quoted strings, `=` equality,
-  `child of` / `descendant of` / `event of` lineage, and `?"raw"` strings from
+  `child of` / `descendant of` / `event of` lineage, one trailing comma after a nonempty function argument list, and `?"raw"` strings from
   Endgame-era rules.
 - **Bounded processing**: synchronous parsing with per-call input, token, node,
   work, condition, output, and nesting limits, cooperative deadlines, and recovery that still
@@ -466,8 +466,10 @@ Fields, calls and other nonconstant arguments remain invalid for these pipes.
 ## Dialect notes
 
 The canonical dialect is **modern Elasticsearch EQL**. Legacy Endgame syntax is
-accepted permissively (and flagged where it is invalid in modern EQL) because
-real-world rule corpora mix both. The parser reports semantic problems
+accepted permissively because real-world rule corpora mix both. A trailing comma
+after a nonempty function argument list follows the Endgame grammar and is
+omitted in canonical rendering; modern Elasticsearch EQL rejects that form.
+Successful parsing is not exhaustive modern-vendor syntax validation. The parser reports semantic problems
 (`sequence` needing two events, missing-event clauses needing `maxspan`,
 comparison chaining, unknown pipes) in `ParseResult.Errors` while still
 extracting everything it can — extraction is best-effort by design.
@@ -519,7 +521,8 @@ check invokes `Parse` on the original input and `ExtractConditions` and
 `AnalyzeQuery` on every row, retaining complete native results and diagnostics.
 The original `Parse` result supplies the grammar-EOF consumption witness;
 extraction and analysis normalize their inputs. Diagnostic and incomplete
-results remain visible debt, including the legacy trailing-comma cases.
+results remain visible debt; the inventory has not been reclassified by the
+legacy trailing-comma correction.
 
 Inventory integrity establishes accounting and invocation only. The source
 provenance and independent per-query semantic expectations remain unresolved;

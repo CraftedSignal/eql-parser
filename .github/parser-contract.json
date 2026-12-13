@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "686f7f82a503795ca4b7a15eb45d9e72958ae3d32a539023090b3ed1f46c5dbe",
+    "README.md": "f6912cf300a8bdf04a5944f9cc20c1d2c9650de901b674537f8398121cb080bd",
     "semantic_truth_table_test.go": "b31f212ca207b4739c9520657c3fc6d6245a38af9ebf13d9bb3769c98d8c6246",
     "correlation_filter_expression_test.go": "34017dc5a4e7c3b47ff639e69f8d9564119e9630b8549c8da9e811b2fb3fe160",
     "resource_limits_test.go": "0cad3649d13648f60a0b82aea52f303e1776946ccdbdba3892a3c7d37d71f28d",
@@ -33,7 +33,11 @@
     "null_membership_optimizer_test.go": "4d6e96f8add438c50193b02bcb2103fc3119a3b4455bf9d3b08a91018a8c25ec",
     "cmd/generated-corpus/eql_null_membership_native_test.go": "39f79886dc691e3b6d6bfaf88643681d6e802474aa03a67e2c877250a85cb4d4",
     "compatibility_report_test.go": "6de12b0f281773a9d60260483225872b7247b5e319ecddc1ee61fb8a2a25abb7",
-    ".github/real-query-corpus.json": "770c0ef058ddd3e338026debd4da7d4e635b1943e2d93b998d13349cb6b76de0"
+    ".github/real-query-corpus.json": "770c0ef058ddd3e338026debd4da7d4e635b1943e2d93b998d13349cb6b76de0",
+    "function_trailing_comma_test.go": "80959c0f0cf1bf51e4f71defac04bc6a4445c03ef1b25466f6fad50ae74c819c",
+    "legacy_call_regression_test.go": "24a189ec0e7bd84964750b8a5f649dbd52ffef0da165606315b1607a70b8519b",
+    "legacy_originals_test.go": "7447cc16fa77d08d9a1d263c0969c1fa8ce86569cbc1ae5f72e2c06f41c3336b",
+    "sigma_roundtrip_test.go": "564d689de6db9e0c27e4b20c744f11ad64bbf291d5942c9c97d5b3b40140c83a"
   },
   "capabilities": [
     {
@@ -163,6 +167,16 @@
           "path": "expression_incomplete_test.go",
           "symbol": "TestExpressionIncompleteJSONRoundTrip",
           "what_it_asserts": "JSON round-trip and semantic conversion cannot resurrect an incomplete root and retain child ownership."
+        },
+        {
+          "path": "legacy_originals_test.go",
+          "symbol": "TestLegacyTrailingCommaOriginalQueries",
+          "what_it_asserts": "Four retained Endgame source queries preserve independently authored category, Boolean ownership, ordered decoded call arguments and complete parser projections; this does not assert backend execution."
+        },
+        {
+          "path": "function_trailing_comma_test.go",
+          "symbol": "TestLegacyTrailingCallsCanonicalAndContext",
+          "what_it_asserts": "Legacy nonempty call lists accept one trailing separator across parsing and context projections; canonical rendering removes it and malformed argument holes remain errors."
         }
       ],
       "evidence_strength": [
