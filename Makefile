@@ -1,6 +1,13 @@
-.PHONY: all test lint fmt clean benchmark coverage fuzz corpus sigma-corpus rules-corpus
+.DEFAULT_GOAL := build
+
+.PHONY: all build test lint fmt clean benchmark coverage fuzz corpus sigma-corpus rules-corpus
 
 all: test
+
+build:
+	GOWORK=off go build -mod=readonly ./...
+	# Select the existing parser dependency too so multiple-package builds discard output.
+	cd cmd/generated-corpus && GOWORK=off go build -mod=readonly ./... github.com/craftedsignal/eql-parser
 
 test:
 	go test -v -count=1 -timeout=10m -coverprofile=coverage.out ./...

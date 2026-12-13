@@ -395,6 +395,14 @@ for details, including optional pinned Java/Lucene native checks and backend
 limitations. These checks complement the real EQL rule corpus; they do not
 execute queries against a live backend.
 
+## Building
+
+Bare `make` and `make build` compile the root parser and nested generated-corpus
+modules without running tests or the corpus generator. Bare `make` previously
+ran the root coverage and short race suites; explicit `make test` and `make all`
+preserve those suites. Compiling the nested tool does not run its tests, which
+remain separate in normal CI.
+
 ## Testing
 
 ```bash
