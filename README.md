@@ -503,6 +503,9 @@ correlation structure (including `until`), and resource/cancellation failures.
 An unrelated diagnostic on a nonfilter pipe does not invalidate a successfully
 parsed predicate projection. Recursive correlation subqueries own their marker
 and diagnostics, so healthy sibling predicates remain independently available.
+For malformed parenthesized sequence predicates, recovery also preserves the
+next independently bracketed term and its condition while keeping the malformed
+term and root incomplete.
 The marker survives JSON round trips; semantic conversion never rebuilds an
 incomplete tree from recovered conditions. A false marker does not certify that
 the entire query or pipeline is valid: consumers must still inspect `Errors`.
