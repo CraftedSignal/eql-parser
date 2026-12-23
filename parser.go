@@ -1163,7 +1163,7 @@ func (p *parser) parsePrimary() Expr {
 		p.next()
 		inner := p.parseExpression()
 		if _, ok := p.expect(TokenRParen); !ok {
-			p.skipTo(TokenRParen, TokenPipe, TokenRBrack)
+			p.skipTo(TokenRParen, TokenPipe, TokenRBrack, TokenLBrack)
 			p.accept(TokenRParen)
 		}
 		return &Paren{X: inner}
