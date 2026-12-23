@@ -60,6 +60,44 @@ func TestExpressionIncompleteHealthySiblings(t *testing.T) {
 	}
 }
 
+func TestExpressionIncompleteMalformedParenPreservesSequenceSibling(t *testing.T) {
+	q := "sequence [any where (] [file where b == 2]"
+	for _, r := range []*ParseResult{ExtractConditions(q), ExtractConditionsContext(context.Background(), q)} {
+		if len(r.Errors) == 0 || !r.ExpressionIncomplete || r.Expression != nil || r.Sequence == nil || len(r.Sequence.Steps) != 2 {
+			t.Errorf("extraction lost malformed diagnostic or sibling: %+v", r)
+			continue
+		}
+		if strings.Contains(strings.Join(r.Errors, " "), "sequence requires at least two events") {
+			t.Fatalf("reported a missing sequence term after preserving the sibling: %+v", r.Errors)
+		}
+		badStep, goodStep := r.Sequence.Steps[0], r.Sequence.Steps[1]
+		bad, good := badStep.Subquery, goodStep.Subquery
+		if bad.Expression != nil || !incompleteJSON(t, bad) || len(bad.Errors) == 0 {
+			t.Fatalf("malformed first term was certified: %+v", bad)
+		}
+		if goodStep.EventCategory != "file" || good.Expression == nil || incompleteJSON(t, good) || len(good.Errors) != 0 || len(good.Conditions) != 1 || good.Conditions[0].Field != "b" || good.Conditions[0].Operator != "==" || good.Conditions[0].Value != "2" || good.Conditions[0].RHS == nil || good.Conditions[0].RHS.Kind != OperandNumber || len(r.Conditions) != 1 || r.Conditions[0].SequenceStep != 1 || r.Conditions[0].PipeStage != 0 || r.Conditions[0].Field != "b" {
+			t.Fatalf("healthy second term was damaged: %+v", good)
+		}
+	}
+	for _, s := range []*SemanticQuery{AnalyzeQuery(q), AnalyzeQueryContext(context.Background(), q)} {
+		if len(s.Errors) == 0 || !s.ExpressionIncomplete || s.Expression != nil || s.Sequence == nil || len(s.Sequence.Steps) != 2 {
+			t.Errorf("analysis lost malformed diagnostic or sibling: %+v", s)
+			continue
+		}
+		if strings.Contains(strings.Join(s.Errors, " "), "sequence requires at least two events") {
+			t.Fatalf("reported a missing sequence term after preserving the sibling: %+v", s.Errors)
+		}
+		badStep, goodStep := s.Sequence.Steps[0], s.Sequence.Steps[1]
+		bad, good := badStep.Subquery, goodStep.Subquery
+		if bad.Expression != nil || !bad.ExpressionIncomplete || len(bad.Errors) == 0 {
+			t.Fatalf("malformed first term was certified: %+v", bad)
+		}
+		if goodStep.EventCategory != "file" || good.Expression == nil || good.ExpressionIncomplete || len(good.Errors) != 0 || len(good.Conditions) != 1 || good.Conditions[0].Field != "b" || good.Conditions[0].Operator != "==" || good.Conditions[0].Value != "2" || good.Conditions[0].RHS == nil || good.Conditions[0].RHS.Kind != OperandNumber || len(s.Conditions) != 1 || s.Conditions[0].SequenceStep != 1 || s.Conditions[0].PipeStage != 0 || s.Conditions[0].Field != "b" {
+			t.Fatalf("healthy second term was damaged: %+v", good)
+		}
+	}
+}
+
 func TestExpressionCompleteWithUnrelatedPipeDiagnostics(t *testing.T) {
 	for _, q := range []string{"process where a == 1 | head -1", "process where a == 1 | head 0x", "sequence [process where a == 1] [file where b == 2] | head -1"} {
 		r, s := ExtractConditions(q), AnalyzeQuery(q)
