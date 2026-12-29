@@ -35,8 +35,9 @@ func (p *parser) scopeErrors(first int, start Token, boundary ...Token) []string
 
 // Metadata belongs to one parse/extraction operation, never to the public AST.
 type parseCompleteness struct {
-	incomplete bool
-	events     map[*EventQuery][]string
+	incomplete            bool
+	events                map[*EventQuery][]string
+	trailingCallCommaUsed bool
 }
 
 func newParseCompleteness() *parseCompleteness {
