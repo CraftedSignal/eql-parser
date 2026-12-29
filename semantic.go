@@ -10,18 +10,20 @@ import (
 // not need to understand parser internals or condition indexes.
 type SemanticQuery struct {
 	// EventCategoryAny describes a root event filter, not the aggregate correlation query.
-	EventCategoryAny     bool                `json:"event_category_any,omitempty"`
-	Conditions           []Condition         `json:"conditions,omitempty"`
-	ExpressionIncomplete bool                `json:"expression_incomplete,omitempty"`
-	Expression           *SemanticExpression `json:"expression,omitempty"`
-	EventCategories      []string            `json:"event_categories,omitempty"`
-	Sequence             *SemanticSequence   `json:"sequence,omitempty"`
-	Pipes                []PipeInfo          `json:"pipes,omitempty"`
-	Commands             []string            `json:"commands,omitempty"`
-	Fields               []string            `json:"fields,omitempty"`
-	BodyFields           []string            `json:"body_fields,omitempty"`
-	JoinKeys             []string            `json:"join_keys,omitempty"`
-	Errors               []string            `json:"errors,omitempty"`
+	EventCategoryAny bool `json:"event_category_any,omitempty"`
+	// TrailingCallCommaUsed records a complete, undamaged nonempty call with a legacy trailing comma. False is inconclusive.
+	TrailingCallCommaUsed bool                `json:"trailing_call_comma_used,omitempty"`
+	Conditions            []Condition         `json:"conditions,omitempty"`
+	ExpressionIncomplete  bool                `json:"expression_incomplete,omitempty"`
+	Expression            *SemanticExpression `json:"expression,omitempty"`
+	EventCategories       []string            `json:"event_categories,omitempty"`
+	Sequence              *SemanticSequence   `json:"sequence,omitempty"`
+	Pipes                 []PipeInfo          `json:"pipes,omitempty"`
+	Commands              []string            `json:"commands,omitempty"`
+	Fields                []string            `json:"fields,omitempty"`
+	BodyFields            []string            `json:"body_fields,omitempty"`
+	JoinKeys              []string            `json:"join_keys,omitempty"`
+	Errors                []string            `json:"errors,omitempty"`
 }
 
 // SemanticExpression preserves cross-stage predicate grouping, not pipeline
@@ -103,17 +105,18 @@ func semanticFromExtractionWithBudget(result *ParseResult, budget *parseBudget) 
 		return nil
 	}
 	semantic := &SemanticQuery{
-		ExpressionIncomplete: result.ExpressionIncomplete,
-		EventCategoryAny:     result.EventCategoryAny,
-		Conditions:           cloneSemanticConditionsWithBudget(result.Conditions, budget),
-		EventCategories:      cloneSemanticStringsWithBudget(result.EventCategories, budget),
-		Sequence:             semanticSequenceFromParseSequenceWithBudget(result.Sequence, budget),
-		Pipes:                cloneSemanticPipesWithBudget(result.Pipes, budget),
-		Commands:             cloneSemanticStringsWithBudget(result.Commands, budget),
-		Fields:               cloneSemanticStringsWithBudget(result.Fields, budget),
-		BodyFields:           cloneSemanticStringsWithBudget(result.BodyFields, budget),
-		JoinKeys:             cloneSemanticStringsWithBudget(result.JoinKeys, budget),
-		Errors:               cloneSemanticStringsWithBudget(result.Errors, budget),
+		ExpressionIncomplete:  result.ExpressionIncomplete,
+		EventCategoryAny:      result.EventCategoryAny,
+		TrailingCallCommaUsed: result.TrailingCallCommaUsed,
+		Conditions:            cloneSemanticConditionsWithBudget(result.Conditions, budget),
+		EventCategories:       cloneSemanticStringsWithBudget(result.EventCategories, budget),
+		Sequence:              semanticSequenceFromParseSequenceWithBudget(result.Sequence, budget),
+		Pipes:                 cloneSemanticPipesWithBudget(result.Pipes, budget),
+		Commands:              cloneSemanticStringsWithBudget(result.Commands, budget),
+		Fields:                cloneSemanticStringsWithBudget(result.Fields, budget),
+		BodyFields:            cloneSemanticStringsWithBudget(result.BodyFields, budget),
+		JoinKeys:              cloneSemanticStringsWithBudget(result.JoinKeys, budget),
+		Errors:                cloneSemanticStringsWithBudget(result.Errors, budget),
 	}
 	if semantic.ExpressionIncomplete {
 		return semantic

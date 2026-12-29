@@ -236,6 +236,16 @@ tree. Ordinary syntax errors still support best-effort extraction.
 
 `ParseResult` carries `Conditions`, `EventCategories`, `Sequence`, `Pipes`,
 `Commands`, `Fields`, `BodyFields`, `JoinKeys` (also via `GroupByFields()`), and `Errors`.
+`ParseResult` and `SemanticQuery` also expose `TrailingCallCommaUsed`. It is
+true when native parsing observed at least one completed, undamaged, nonempty
+function call whose comma was immediately followed by that call's closing
+parenthesis. Extraction reports the fact after its documented normalization.
+It records one legacy syntax feature for consumers that need a narrower grammar;
+false is inconclusive, and the fact does not establish whole-query validity or
+an execution profile. It is an aggregate root fact, not per-correlation-step
+metadata. A completed call can make it true even when unrelated query syntax
+later makes `ExpressionIncomplete` true, so consumers must still inspect errors
+and completeness. JSON emits `trailing_call_comma_used` only when true.
 Pipe-field classification uses private AST-derived metadata bound to the extracted
 pipe descriptors. Manually constructed or JSON-restored `Pipes`, or descriptors
 changed after extraction, do not establish pipe roles; independent structured

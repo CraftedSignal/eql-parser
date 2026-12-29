@@ -1247,6 +1247,7 @@ func (p *parser) parseCall() Expr {
 		return &BadExpr{}
 	}
 	defer p.leave()
+	callStart, callErrors := p.cur(), len(p.errs)
 	nameTok := p.next() // identifier
 	p.next()            // (
 	call := &Call{Name: nameTok.Value, Insensitive: nameTok.Tilde}
@@ -1254,6 +1255,7 @@ func (p *parser) parseCall() Expr {
 		call.Name = strings.TrimSuffix(nameTok.Text, "~")
 		call.Insensitive = strings.HasSuffix(nameTok.Text, "~")
 	}
+	trailingComma := false
 	for p.cur().Type != TokenRParen && p.cur().Type != TokenEOF && !p.tooDeep {
 		call.Args = append(call.Args, p.parseExpression())
 		if !p.accept(TokenComma) {
@@ -1263,10 +1265,18 @@ func (p *parser) parseCall() Expr {
 			p.errorAt(p.cur(), "expected expression after ',' in function call")
 			break
 		}
+		if p.cur().Type == TokenRParen {
+			trailingComma = true
+		}
 	}
-	if _, ok := p.expect(TokenRParen); !ok {
+	_, closed := p.expect(TokenRParen)
+	if !closed {
 		p.skipTo(TokenRParen, TokenPipe, TokenRBrack)
 		p.accept(TokenRParen)
+	}
+	if trailingComma && closed && len(call.Args) > 0 && !p.tooDeep && len(p.scopeErrors(callErrors, callStart, p.consumedBoundary())) == 0 {
+		p.ensureCompleteness()
+		p.completeness.trailingCallCommaUsed = true
 	}
 	return call
 }

@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "5b59a74c7534c9f22d2460b561a7d7e02b829b4eb8128f354dfc5ff37d6ca9ac",
+    "README.md": "bd6e14875eaded212cfc9900a9714e7b49059162f90cd42515a1d0dd99175179",
     "semantic_truth_table_test.go": "b31f212ca207b4739c9520657c3fc6d6245a38af9ebf13d9bb3769c98d8c6246",
     "correlation_filter_expression_test.go": "34017dc5a4e7c3b47ff639e69f8d9564119e9630b8549c8da9e811b2fb3fe160",
     "resource_limits_test.go": "0cad3649d13648f60a0b82aea52f303e1776946ccdbdba3892a3c7d37d71f28d",
@@ -37,7 +37,12 @@
     "function_trailing_comma_test.go": "80959c0f0cf1bf51e4f71defac04bc6a4445c03ef1b25466f6fad50ae74c819c",
     "legacy_call_regression_test.go": "24a189ec0e7bd84964750b8a5f649dbd52ffef0da165606315b1607a70b8519b",
     "legacy_originals_test.go": "7447cc16fa77d08d9a1d263c0969c1fa8ce86569cbc1ae5f72e2c06f41c3336b",
-    "sigma_roundtrip_test.go": "564d689de6db9e0c27e4b20c744f11ad64bbf291d5942c9c97d5b3b40140c83a"
+    "sigma_roundtrip_test.go": "564d689de6db9e0c27e4b20c744f11ad64bbf291d5942c9c97d5b3b40140c83a",
+    "parser.go": "79c7df2b508bfd2f91bf1d9c9f41c66d579438d3524700c245210d957e148b2a",
+    "completeness.go": "541075418f3cdbcd81985539f2a051a5820efe2b7f2b6d7166abc00650ed013a",
+    "extractor.go": "89443a227e0247605cd8ccdfbe2b0d551691955ba88ac9450846f933db155ed7",
+    "semantic.go": "55ee962ba465b570f320812d8231fabd261b1b0a7c5e04f7085152b4f5611a89",
+    "trailing_call_comma_fact_spec_test.go": "736422b9581ca28238d1105bd3f019ffd98e8d8acb0d3639aedeec9d9421aa7c"
   },
   "capabilities": [
     {
@@ -369,6 +374,34 @@
         "shape"
       ],
       "remaining_gap": "Unresolved provenance, diagnostics, incompleteness and absent independent per-query expectations preclude real-query support claims or vendor execution equivalence."
+    },
+    {
+      "id": "eql.trailing-call-comma-fact",
+      "contract": "ParseResult and SemanticQuery expose a root aggregate typed fact when native parsing observes a completed, undamaged, nonempty function call with a trailing call comma. False is inconclusive; this fact is not a dialect-validity or execution guarantee.",
+      "declared_status": "supported",
+      "doc_ref": "README.md:237-248",
+      "evidence": [
+        {
+          "path": "trailing_call_comma_fact_spec_test.go",
+          "symbol": "TestTrailingCallCommaFeatureFact",
+          "what_it_asserts": "Published and representative trailing-call forms set the typed fact through raw extraction, context extraction, semantic analysis and context analysis while exact canonical output keeps native legacy behavior."
+        },
+        {
+          "path": "trailing_call_comma_fact_spec_test.go",
+          "symbol": "TestTrailingCallCommaFeatureFactNegativeAndRecoveryControls",
+          "what_it_asserts": "Ordinary, quoted-comma, empty, malformed, damaged, membership and pattern controls remain false; a completed local call fact survives unrelated later incompleteness without changing errors or withheld expressions."
+        },
+        {
+          "path": "trailing_call_comma_fact_spec_test.go",
+          "symbol": "TestTrailingCallCommaFeatureFactContextAndJSON",
+          "what_it_asserts": "Cancellation and oversized inputs omit the fact, positive semantic JSON retains the true field through round trip, and false is omitted."
+        }
+      ],
+      "evidence_strength": [
+        "syntax",
+        "shape"
+      ],
+      "remaining_gap": "The fact identifies only an observed trailing call separator. False is inconclusive; it carries no source span or per-correlation-step attribution and does not establish full Elastic grammar validity or backend execution equivalence."
     }
   ],
   "fuzz_targets": [
